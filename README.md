@@ -26,8 +26,12 @@ datasheets, and compared with manufacturer current ratings (Habia, RS PRO, Alpha
 Cable): **[docs/WIRE_DATABASE.md](docs/WIRE_DATABASE.md)**,
 **[results/wires/RESULTS_WIRES.md](results/wires/RESULTS_WIRES.md)**.
 
+**Bundled wires:** a separate 2-D model calculates the temperature of every wire in a bundle and the
+permissible currents. It was checked with 27 NASA measurements of 32-wire bundles:
+**[docs/BUNDLES.md](docs/BUNDLES.md)**, **[results/bundles/RESULTS_BUNDLES.md](results/bundles/RESULTS_BUNDLES.md)**.
+
 **MATLAB / Octave / Simulink version:** the folder [`matlab/`](matlab/README.md) contains a
-self-contained port: the model, the paper study, the wire database study, tests with Python
+self-contained port: the model, the paper study, the wire database study, bundled wires, tests with Python
 parity, and a Simulink model builder.
 
 ## Quick start
@@ -67,7 +71,7 @@ python -m pytest -q
 Options:
 * `--nodes`: nodes per material.
 * `--dt`: time step.
-* `--convection ieee738|paper`: corrected vs printed Eq. 25.
+* `--convection ieee738|paper|churchill_chu|morgan`: corrected vs printed Eq. 25, or a correlation for thin wires.
 * `--elevation`: H in Eq. 26. The default is the cable preset; the paper's two cables are preset
   to 280 m, the Terrassa lab.
 * `--air-speed` / `--air-angle`: indoor air movement, see below.
@@ -229,6 +233,35 @@ Comparison of the model with the manufacturers' ratings:
 Figures are `results/wires/figures/fig20`–`fig26`; per-part results are in
 `results/wires/wire_results.csv`.
 
+## Bundled wires
+
+```bash
+python -m cable_thermal bundle --wires 3051:19
+```
+
+```bash
+python -m cable_thermal bundle --wires 3057:3,3051:16 --current 15,2 --plot bundle.png
+```
+
+```bash
+python -m cable_thermal bundle-study --out results/bundles
+```
+
+Current per wire compared with one wire alone, when all wires are loaded:
+
+| Wires | 2 | 3 | 4 | 7 | 12 | 19 | 37 |
+|---|---|---|---|---|---|---|---|
+| Factor | 0.83 | 0.72 | 0.65 | 0.52 | 0.44 | 0.37 | 0.29 |
+
+* **Example:** 19 × 22 AWG PVC (105 °C) in 30 °C still air may carry 4.6 A each; one wire alone 12.5 A.
+* The factors agree with IEC 60364-5-52 for bunched cables within 0.03. The 0.8 / 0.7 / 0.5 tables of hook-up
+  wire distributors are too high when all wires are fully loaded.
+* **NASA measurements, 32 wires in air:** mean error +0.8 K, rms 6.4 K (12 runs, none used for
+  fitting). One run is 20 K too hot; the others are between 6.7 K too cold and 3.6 K too hot.
+* **Not included:** jacket, sleeve, conduit, tray and enclosure. They make the wires hotter.
+
+Figures are `results/bundles/figures/fig27`–`fig30`.
+
 ## Repository layout
 
 ```
@@ -236,14 +269,18 @@ cable_thermal/      model.py (paper FDM/TDMA), cables.py (Tables 1-4), propertie
                     heat_transfer.py (Eqs. 23-26 + forced convection + Churchill-Chu), iec.py
                     (IEC 60287 / 60949), reference.py (independent solver), reproduce.py (all
                     figures), wires.py (wire database -> model), wire_study.py (wire campaign),
-                    __main__.py (CLI)
-cable_thermal/data  digitized property curves, paper result curves, insulation materials (JSON)
+                    bundle.py (bundled wires), reference2d.py (independent 2-D check),
+                    bundle_study.py (bundle validation and derating), __main__.py (CLI)
+cable_thermal/data  digitized property curves, paper result curves, insulation materials, NASA
+                    bundle tests (JSON)
 cable_thermal/data/wires  Alpha Wire database (337 parts) and reference current ratings (JSON)
 tools/              digitizers for the paper's figures; Alpha Wire fetch/parse; reference parsers
-docs/               FORMULAS.md (equation check), WIRE_DATABASE.md (wire data, sources, method)
-matlab/             MATLAB / Octave port (core, heat, iec, wires, simulink, run_*.m scripts)
+docs/               FORMULAS.md (equation check), WIRE_DATABASE.md (wire data, sources, method),
+                    BUNDLES.md (bundled wires)
+matlab/             MATLAB / Octave port (core, heat, iec, wires, bundle, simulink, run_*.m)
 results/            figures, RESULTS.md, summary.json, CSV time series
 results/wires/      wire campaign: RESULTS_WIRES.md, wire_results.csv, comparisons.json, figures
+results/bundles/    bundled wires: RESULTS_BUNDLES.md, tables, figures
 tests/              verification tests (`python -m pytest`); GitHub runs them, and the MATLAB
                     checks in Octave, on every push (.github/workflows/tests.yml)
 ```

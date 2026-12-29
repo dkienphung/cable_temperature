@@ -79,11 +79,14 @@ def h_natural(T_surface_C, T_air_C, D: float, elevation_m: float = 0.0, model: s
     model = 'ieee738'       -> corrected Eq. (25) consistent with IEEE 738-2012 (rho^0.5)
     model = 'churchill_chu' -> Churchill & Chu (1975) horizontal cylinder, valid down to Ra = 1e-5
                                (use for thin wires; not part of the paper)
+    model = 'morgan'        -> Morgan (1975) horizontal cylinder, 1e-10 <= Ra <= 1e12 (not part of the paper)
     """
     dT = np.abs(np.asarray(T_surface_C, dtype=float) - T_air_C)
     rho = air_density_ieee738(T_surface_C, T_air_C, elevation_m)
     if model == "churchill_chu":
         return h_churchill_chu(T_surface_C, T_air_C, D, elevation_m)
+    if model == "morgan":
+        return h_morgan(T_surface_C, T_air_C, D, elevation_m)
     if model == "paper":
         exp_rho = 0.25
     elif model == "ieee738":
@@ -190,6 +193,23 @@ def h_churchill_chu(T_surface_C, T_air_C, D: float, elevation_m: float = 0.0):
     """Churchill & Chu (1975) natural convection from a horizontal cylinder [W/(m² K)]."""
     Ra, Pr, k = rayleigh_prandtl(T_surface_C, T_air_C, D, elevation_m)
     return nusselt_churchill_chu(Ra, Pr) * k / D
+
+
+# V. T. Morgan, "The overall convective heat transfer from smooth circular cylinders", Advances in Heat
+# Transfer 11 (1975) 199-264: Nu = C Ra^n (upper limit of Ra, C, n), as tabulated by Incropera & DeWitt, Table 9.1
+MORGAN = ((1e-2, 0.675, 0.058), (1e2, 1.02, 0.148), (1e4, 0.850, 0.188), (1e7, 0.480, 0.250), (1e12, 0.125, 0.333))
+
+
+def nusselt_morgan(Ra):
+    Ra = np.maximum(np.asarray(Ra, dtype=float), 1e-10)
+    i = np.minimum(np.searchsorted([m[0] for m in MORGAN], Ra, side="right"), len(MORGAN) - 1)
+    return np.array([m[1] for m in MORGAN])[i] * Ra ** np.array([m[2] for m in MORGAN])[i]
+
+
+def h_morgan(T_surface_C, T_air_C, D: float, elevation_m: float = 0.0):
+    """Morgan (1975) natural convection from a horizontal cylinder [W/(m² K)]."""
+    Ra, _, k = rayleigh_prandtl(T_surface_C, T_air_C, D, elevation_m)
+    return nusselt_morgan(Ra) * k / D
 
 
 def nusselt_churchill_chu(Ra, Pr):

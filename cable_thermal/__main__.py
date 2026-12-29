@@ -14,6 +14,10 @@ python -m cable_thermal wire-list --awg 22                                  # wi
 python -m cable_thermal wire --part 3051 --ambient 30                       # ampacity + temperature of a wire
 python -m cable_thermal wire --part 391250 --current 8 --duration 600 --plot w.png
 python -m cable_thermal wire-study --out results/wires                     # whole-database test campaign
+python -m cable_thermal bundle --wires 3051:19                              # permissible current of 19 bundled wires
+python -m cable_thermal bundle --wires 3057:3,3051:16 --current 15,2 --plot b.png   # mixed bundle, A per wire of each group
+python -m cable_thermal bundle --wires cable70:3 --tmax 90 --current 200 --duration 7200
+python -m cable_thermal bundle-study --out results/bundles                 # validation + derating of bundles
 """
 from __future__ import annotations
 
@@ -186,6 +190,85 @@ def cmd_wire(args):
                 print("  plot written to", args.plot)
 
 
+def _numbers(text, n, what):
+    try:
+        v = [float(x) for x in str(text).split(",")]
+    except ValueError:
+        raise SystemExit(f"error: {what} must be numbers separated by commas, not {text!r}")
+    if len(v) == 1:
+        return v * n
+    if len(v) != n:
+        raise SystemExit(f"error: {what}: give one value, or one per wire group ({n})")
+    return v
+
+
+def cmd_bundle(args):
+    from .bundle import WireBundle, cables_from_parts, plot_bundle
+
+    groups = []
+    for item in args.wires.split(","):
+        part, _, count = item.partition(":")
+        try:
+            count = int(count or 1)
+            if count < 1:
+                raise ValueError
+            c = get_cable(part) if part.lower().startswith("cable") else cables_from_parts([(part, 1)], args.ambient)[0]
+        except (ValueError, KeyError) as e:
+            raise SystemExit(f"error: --wires {item!r}: {e or 'the count must be a positive whole number'}")
+        groups.append((part, count, c))
+    counts = [g[1] for g in groups]
+    try:
+        b = WireBundle([c for _, n, c in groups for _ in range(n)], convection_model=args.convection, dt=args.dt,
+                       elevation=args.elevation, air_speed=args.air_speed, air_flow_angle=args.air_angle, vacuum=args.vacuum)
+        lim = np.repeat([g[2].max_continuous_temperature for g in groups] if args.tmax is None
+                        else _numbers(args.tmax, len(groups), "--tmax"), counts)
+        names = np.repeat(np.arange(len(groups)), counts)
+        print(f"{b.n} wires, envelope diameter {b.equivalent_diameter * 1e3:.2f} mm (perimeter/pi), air {args.ambient:g} °C"
+              + (", vacuum" if args.vacuum else ""))
+
+        def table(s):
+            for k, (part, n, c) in enumerate(groups):
+                q = names == k
+                T = s.T_conductor[q]
+                print(f"  {n:3d} x {part:10s} {s.currents[q][0]:8.2f} A each   conductors {T.min():6.1f} to {T.max():6.1f} °C   limit {lim[q][0]:g} °C")
+            print(f"  heat {s.joule:.2f} W/m = convection {s.p_conv:.2f} + radiation {s.p_rad:.2f}; envelope {s.T_envelope:.1f} °C")
+
+        ratio = np.repeat(_numbers(args.current if args.current is not None else 1.0, len(groups), "--current"), counts)
+        print("permissible currents" + (" (in the ratio of --current)" if args.current is not None and len(groups) > 1 else "") + ":")
+        s = b.ampacity(lim, ratio, args.ambient)
+        table(s)
+        if args.current is not None:
+            print("at the given currents:")
+            s = b.steady_state(ratio, args.ambient)
+            table(s)
+            if args.duration:
+                r = b.simulate([(ratio, args.duration)], args.ambient, dt=min(args.dt, args.duration / 100), tol=1e-4)
+                print("heating from the air temperature, hottest conductor:")
+                for t in np.linspace(0, args.duration, 7):
+                    print(f"    t = {t:8.1f} s  {np.interp(t, r.t, r.T_conductor.max(axis=1)):7.2f} °C")
+    except ValueError as e:
+        raise SystemExit(f"error: {e}")
+    if args.plot:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(6.4, 5.4))
+        im = plot_bundle(b, s, ax, label=b.n <= 61)
+        fig.colorbar(im, ax=ax, label="Temperature [°C]")
+        ax.set_xlabel("x [mm]")
+        ax.set_ylabel("y [mm]")
+        fig.tight_layout()
+        fig.savefig(args.plot, dpi=200)
+        print("plot written to", args.plot)
+
+
+def cmd_bundle_study(args):
+    from .bundle_study import run_bundle_study
+
+    run_bundle_study(args.out)
+    print(f"report {args.out}/RESULTS_BUNDLES.md, tables {args.out}/bundle_ampacity.csv, nasa_validation.csv")
+
+
 def cmd_wire_study(args):
     from .wire_study import run_wire_study
 
@@ -209,9 +292,9 @@ def main(argv=None):
         sp.add_argument("--cable", default="cable70", help="cable70 | cable150")
         sp.add_argument("--nodes", type=int, default=9, help="nodes per material (paper: 9)")
         sp.add_argument("--dt", type=float, default=10.0, help="time step [s] (paper: 10)")
-        sp.add_argument("--convection", default="ieee738", choices=["ieee738", "paper", "churchill_chu"],
+        sp.add_argument("--convection", default="ieee738", choices=["ieee738", "paper", "churchill_chu", "morgan"],
                         help="ieee738 = corrected Eq. 25 (rho^0.5); paper = Eq. 25 as printed (rho^0.25); "
-                             "churchill_chu = horizontal-cylinder correlation valid for thin wires")
+                             "churchill_chu, morgan = horizontal-cylinder correlations valid for thin wires")
         sp.add_argument("--elevation", type=float, default=None,
                         help="site elevation H in Eq. 26 [m] (default: cable preset, 280 m for the paper's lab)")
         sp.add_argument("--air-speed", dest="air_speed", type=float, default=0.0,
@@ -255,6 +338,22 @@ def main(argv=None):
     s.add_argument("--duration", type=float, default=None)
     s.add_argument("--plot")
     s.set_defaults(func=cmd_wire)
+
+    s = sub.add_parser("bundle", help="bundled wires: permissible current and temperatures")
+    common(s)
+    s.set_defaults(convection="morgan")
+    s.add_argument("--wires", required=True, help="part:count,part:count (wire database or cable70/cable150), centre of the bundle first")
+    s.add_argument("--current", default=None, help="current per wire [A]: one value, or one per group")
+    s.add_argument("--tmax", default=None, help="conductor limit [°C]: one value, or one per group (default: wire rating)")
+    s.add_argument("--ambient", type=float, default=30.0)
+    s.add_argument("--duration", type=float, default=None, help="also show the heating over this time [s]")
+    s.add_argument("--vacuum", action="store_true", help="no air: radiation and contact only")
+    s.add_argument("--plot")
+    s.set_defaults(func=cmd_bundle)
+
+    s = sub.add_parser("bundle-study", help="validate the bundle model with NASA's measurements and compute derating factors")
+    s.add_argument("--out", default="results/bundles")
+    s.set_defaults(func=cmd_bundle_study)
 
     s = sub.add_parser("wire-study", help="run the model on the whole wire database and compare with ratings")
     s.add_argument("--out", default="results/wires")

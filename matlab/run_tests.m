@@ -5,7 +5,7 @@
 %   Formula and solver checks (TDMA, mesh areas of Eqs. 6-24, energy conservation, analytic
 %   steady state, adiabatic short circuit vs IEC 60949, Eq. 25 vs IEEE 738, Churchill-Chu,
 %   IEC 60287 iteration) and parity with the Python package (test sequences of Figs. 9 and 11,
-%   wire ampacities of the database).  Prints PASS/FAIL per test; errors at the end if any fail.
+%   wire ampacities of the database, bundled wires).  Prints PASS/FAIL per test; errors at the end if any fail.
 
 clear; clc;
 root = setup_paths();
@@ -187,6 +187,42 @@ end
 r = ct_simulate(m, cab.test_steps);
 e = max(abs(Tlog(:) - r.T(:))); ok = e < 1e-12; nfail = nfail + ~ok;
 check('Simulink step (Unit Delay + lookup + ct_simulink_step) = ct_simulate', ok, sprintf('max |dT| %.1e K', e));
+
+%% Bundled wires (matlab/bundle)
+w22 = ct_wire_to_cable(ct_wire_find('3051'), 30); w16 = ct_wire_to_cable(ct_wire_find('3057'), 30);
+fid = fopen(fullfile(root, 'reference', 'python_bundle_results.csv')); fgetl(fid);
+ref = textscan(fid, '%s %f %f %f %f %f %f', 'delimiter', ','); fclose(fid); ref = [ref{2:7}];
+mix = [repmat({w16}, 1, 3), repmat({w22}, 1, 16)]; ratio = [15 * ones(3, 1); 2 * ones(16, 1)];
+b7 = ct_bundle({w22, 7}); nasa = ct_json('bundle_tests_nasa.json');
+sol = {ct_bundle_steady(b7, 5, 30), ct_bundle_ampacity(ct_bundle({w22, 19}), 105, 1, 30), ...
+       ct_bundle_steady(ct_bundle(mix), ratio, 30), ct_bundle_steady(ct_bundle(mix, [], 'air_speed', 1), ratio, 30), ...
+       ct_bundle_steady(ct_bundle({ct_nasa_wire(nasa, '20 XL-ETFE'), 32}, [], 'vacuum', true), 4.886, 21.8)};
+got = zeros(5, 6);
+for i = 1:5, s = sol{i}; got(i, :) = [s.currents(1), max(s.T_conductor), min(s.T_conductor), s.T_envelope, s.p_conv, s.p_rad]; end
+e = max(max(abs(got - ref(1:5, :)))); ok = e < 1e-5; nfail = nfail + ~ok;
+check('bundles: Python parity, 5 steady cases', ok, sprintf('max diff %.1e (A, degC, W/m)', e));
+rb = ct_bundle_simulate(b7, [6 60; 0 30], 30, 1, 3, [], 1e-9); j = [21; numel(rb.t)];
+got = [rb.currents(j, 1), max(rb.T_conductor(j, :), [], 2), min(rb.T_conductor(j, :), [], 2), rb.p_conv(j), rb.p_rad(j)];
+e = max(max(abs(got - ref(6:7, [1 2 3 5 6])))); ok = e < 1e-5; nfail = nfail + ~ok;
+check('bundles: Python parity, transient', ok, sprintf('max diff %.1e', e));
+e = max(abs(rb.stored(2:end) - rb.joule(2:end) + rb.p_conv(2:end) + rb.p_rad(2:end)));
+e = max([e, cellfun(@(s) abs(s.joule - s.p_conv - s.p_rad), sol)]); ok = e < 1e-6; nfail = nfail + ~ok;
+check('bundles: energy balance, steady and transient', ok, sprintf('max %.1e W/m', e));
+s = ct_bundle_steady(ct_bundle(w22), 8, 30); m = ct_model(w22, [], 'convection', 'morgan', 'nodes', [21 21 21]);
+T = ct_steady_state(m, 8, 30); e = max(abs([s.T_conductor - T(1), s.T_surface - T(end)])); ok = e < 0.05; nfail = nfail + ~ok;
+check('bundles: one wire = single-cable model', ok, sprintf('max |dT| %.4f K at %.0f degC', e, T(1)));
+d = 2 * b7.r(1); e = 0; nn = [1 2 3 7 19 37]; side = [0 2 3 6 12 18];
+for i = 1:6, E = ct_bundle_envelope(ct_hex_positions(nn(i), d), d / 2 * ones(nn(i), 1), d / 16); e = max(e, abs(sum(E(:, 1)) / d - pi - side(i))); end
+ok = e < 1e-9; nfail = nfail + ~ok; check('bundles: length of the envelope, 1 to 37 wires', ok, sprintf('max diff %.1e diameters', e));
+ids = {'', '', ''};
+try, ct_bundle_ampacity(b7, 30, 1, 30); catch err, ids{1} = err.identifier; end
+try, ct_bundle_steady(b7, [1 2], 30); catch err, ids{2} = err.identifier; end
+try, ct_bundle(w22, [], 'contact', 1); catch err, ids{3} = err.identifier; end
+ok = isequal(ids, {'ct_ampacity:Tmax', 'ct_bundle:currents', 'ct_options:field'}); nfail = nfail + ~ok;
+check('bundles: wrong limits, currents and options are errors', ok, '');
+[~, Nu, Ra] = ct_h_morgan([60 200], 30, [1.6e-3 30e-3], 0); hand = [1.02 * Ra(1)^0.148, 0.48 * Ra(2)^0.25];
+ok = Ra(1) > 1e-2 && Ra(1) < 100 && Ra(2) > 1e4 && Ra(2) < 1e7 && max(abs(Nu ./ hand - 1)) < 1e-12; nfail = nfail + ~ok;
+check('Morgan (1975) correlation', ok, sprintf('Ra = %.3g and %.3g', Ra));
 
 %% Database contents
 P = ct_alpha_parts(); awgs = cellfun(@(p) p.awg, P, 'uniformoutput', false);

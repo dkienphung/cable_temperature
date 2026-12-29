@@ -1,0 +1,26 @@
+NASA/TM-2018-220114, calculated - measured conductor temperature:
+  32 wires, vacuum, used for the fit          5 runs  mean  -0.0 K  rms  0.6 K  largest  1.1 K
+  32 wires, air (predicted)                  12 runs  mean  +0.8 K  rms  6.4 K  largest 20.1 K
+  32 wires, vacuum, other wires (predicted)  10 runs  mean  +8.7 K  rms 11.9 K  largest 19.9 K
+  single wire, air (predicted)               25 runs  mean  -0.8 K  rms  3.2 K  largest  9.4 K
+  single wire, vacuum (predicted)            23 runs  mean  +8.8 K  rms  9.9 K  largest 17.9 K
+Permissible current per wire, all wires loaded, rated temperature, 30 degC still air:
+   1 wires: 22 AWG PVC 12.47 A, 16 AWG PVC 27.42 A, 20 AWG PTFE 26.37 A, factor 1.00 to 1.00
+   2 wires: 22 AWG PVC 10.29 A, 16 AWG PVC 22.77 A, 20 AWG PTFE 21.54 A, factor 0.82 to 0.83
+   3 wires: 22 AWG PVC  8.92 A, 16 AWG PVC 19.84 A, 20 AWG PTFE 18.66 A, factor 0.71 to 0.72
+   4 wires: 22 AWG PVC  8.08 A, 16 AWG PVC 17.95 A, 20 AWG PTFE 16.97 A, factor 0.64 to 0.65
+   5 wires: 22 AWG PVC  7.49 A, 16 AWG PVC 16.66 A, 20 AWG PTFE 15.83 A, factor 0.60 to 0.61
+   6 wires: 22 AWG PVC  6.95 A, 16 AWG PVC 15.46 A, 20 AWG PTFE 14.76 A, factor 0.56 to 0.56
+   7 wires: 22 AWG PVC  6.51 A, 16 AWG PVC 14.49 A, 20 AWG PTFE 13.88 A, factor 0.52 to 0.53
+   9 wires: 22 AWG PVC  6.03 A, 16 AWG PVC 13.44 A, 20 AWG PTFE 12.92 A, factor 0.48 to 0.49
+  12 wires: 22 AWG PVC  5.47 A, 16 AWG PVC 12.21 A, 20 AWG PTFE 11.73 A, factor 0.44 to 0.45
+  16 wires: 22 AWG PVC  4.90 A, 16 AWG PVC 10.94 A, 20 AWG PTFE 10.60 A, factor 0.39 to 0.40
+  19 wires: 22 AWG PVC  4.61 A, 16 AWG PVC 10.30 A, 20 AWG PTFE 10.01 A, factor 0.37 to 0.38
+  24 wires: 22 AWG PVC  4.24 A, 16 AWG PVC  9.49 A, 20 AWG PTFE  9.26 A, factor 0.34 to 0.35
+  30 wires: 22 AWG PVC  3.94 A, 16 AWG PVC  8.83 A, 20 AWG PTFE  8.64 A, factor 0.32 to 0.33
+  37 wires: 22 AWG PVC  3.64 A, 16 AWG PVC  8.17 A, 20 AWG PTFE  8.03 A, factor 0.29 to 0.30
+19 x 22 AWG at 4.61 A: conductors 93.4 to 105.0 degC, envelope 87.0 degC
+3 x 16 AWG at 15 A + 16 x 22 AWG at 2 A: 78.8 degC and 63.2 to 72.9 degC
+ 1 x 22 AWG at 12.47 A: 25 s to 63 %, 59 s to 90 % of the final rise
+ 7 x 22 AWG at 6.51 A: 94 s to 63 %, 217 s to 90 % of the final rise
+19 x 22 AWG at 4.61 A: 186 s to 63 %, 430 s to 90 % of the final rise

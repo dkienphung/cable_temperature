@@ -2,7 +2,7 @@ function o = ct_options(varargin)
 %CT_OPTIONS  Model options (defaults = the paper's model, corrected Eq. 25).
 %   nodes          [NA NB NC]        nodes per material (paper: 9 9 9)
 %   dt             10 s              time step (paper)
-%   convection     'ieee738'         'ieee738' (Eq. 25 corrected) | 'paper' (as printed) | 'churchill_chu'
+%   convection     'ieee738'         'ieee738' (Eq. 25 corrected) | 'paper' (as printed) | 'churchill_chu' | 'morgan'
 %   elevation      []                H of Eq. 26 [m]; [] -> cable.elevation
 %   air_speed      0                 indoor air speed [m/s]; > 0 adds IEEE 738 forced convection
 %   air_angle      90                angle air flow / cable axis [deg]

@@ -1,7 +1,50 @@
 TDMA = dense solve                                             PASS  max diff 5.6e-17
-sparse tridiagonal solve = dense solve                         PASS  max diff 5.6e-17
+sparse tridiagonal solve = dense solve                         PASS  max diff 0.0e+00
 mesh areas, perimeters, mass: cable70                          PASS  28 nodes
 mesh areas, perimeters, mass: cable150                         PASS  28 nodes
+warning: current step(s) of 4 s are shorter than the time step dt = 10 s and are resolved with a single implicit step; use a smaller dt for accurate peak temperatures
+warning: called from
+    ct_simulate at line 28 column 9
+    run_tests at line 42 column 55
+
+Joule energy of 4, 6, 13 s pulses at dt = 10 s; warning given  PASS  max rel. error 2.2e-16
+simulation ends exactly at t_end                               PASS  
+unknown option names and invalid values are errors             PASS  
+wire-study cache key changes with the settings                 PASS  
+warning: temperatures leave the range of the material data (properties are held constant outside it): xlpe 20-75 degC, calculated 86 to 90 degC, pvc 20-75 degC, calculated 73 to 86 degC
+warning: called from
+    ct_check_temperatures at line 23 column 5
+    ct_ampacity at line 24 column 1
+    run_tests at line 69 column 19
+
+warning: temperatures leave the range of the material data (properties are held constant outside it): xlpe 20-75 degC, calculated 1232 to 1425 degC, pvc 20-75 degC, calculated 636 to 1232 degC
+warning: called from
+    ct_check_temperatures at line 23 column 5
+    ct_steady_state at line 7 column 1
+    run_tests at line 70 column 19
+
+warning: the conductor reaches 1425 degC, above the continuous rating of 90 degC
+warning: called from
+    ct_check_temperatures at line 33 column 5
+    ct_steady_state at line 7 column 1
+    run_tests at line 70 column 19
+
+warning: temperatures leave the range of the material data (properties are held constant outside it): copper 15-75 degC, calculated 90 to 324 degC, xlpe 20-75 degC, calculated 90 to 323 degC, pvc 20-75 degC, calculated 85 to 111 degC
+warning: called from
+    ct_check_temperatures at line 23 column 5
+    ct_simulate at line 78 column 1
+    run_tests at line 71 column 19
+
+warning: the conductor reaches 324 degC, above the continuous rating of 90 degC for 2.5 s and above the short-circuit limit of 250 degC
+warning: called from
+    ct_check_temperatures at line 33 column 5
+    ct_simulate at line 78 column 1
+    run_tests at line 71 column 19
+
+warnings: property range, rating, short-circuit limit; no false alarm PASS  
+ampacity: clear error if the limit is not above the ambient    PASS  
+impossible datasheet resistance (6830, 6831) replaced          PASS  1.738, 1.093 ohm/kft
+IEC 60949 non-adiabatic factor = published example and table   PASS  1.0133, max table diff 0.0044
 energy balance (explicit radiation)                            PASS  6.2e-10 W/m
 energy balance (linearized radiation)                          PASS  7.2e-10 W/m
 steady state vs analytic (N = 9)                               PASS  dT_AB err 2.0e-04 K
@@ -16,5 +59,13 @@ Python parity, test sequence cable70                           PASS  max |dT| 5.
 Python parity, test sequence cable150                          PASS  max |dT| 5.0e-05 K (CSV has 6 digits)
 Python parity, ampacity of 10 database wires                   PASS  max rel. diff 3.7e-06
 Simulink step (Unit Delay + lookup + ct_simulink_step) = ct_simulate PASS  max |dT| 0.0e+00 K
+bundles: Python parity, 5 steady cases                         PASS  max diff 1.2e-08 (A, degC, W/m)
+bundles: Python parity, transient                              PASS  max diff 4.4e-09
+bundles: energy balance, steady and transient                  PASS  max 1.2e-10 W/m
+bundles: one wire = single-cable model                         PASS  max |dT| 0.0021 K at 60 degC
+bundles: length of the envelope, 1 to 37 wires                 PASS  max diff 9.2e-14 diameters
+bundles: wrong limits, currents and options are errors         PASS  
+Morgan (1975) correlation                                      PASS  Ra = 8.83 and 1.32e+05
 wire database: 337 parts, 36 ... 1/0 AWG, AWG/stranding parsing PASS  
+
 0 test(s) failed

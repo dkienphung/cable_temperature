@@ -91,7 +91,10 @@ Comparisons with published ratings (`results/wires/RESULTS_WIRES.md` §3, `fig23
 
 ## 5. Limitations
 
-* Single horizontal wire in still air, no bundling, no enclosure, no solar load.
+* Single horizontal wire in still air, no enclosure, no solar load. For bundled wires see [BUNDLES.md](BUNDLES.md).
+* **The ampacities are conservative.** NASA measurements of single wires in air show that Churchill & Chu makes thin
+  wires too hot. With Morgan's correlation (`--convection morgan`) the ampacities are about 7 % higher
+  ([BUNDLES.md §8](BUNDLES.md)).
 * Emissivity 0.85 for all colours and materials (±0.1 → about ±2 % ampacity).
 * Datasheet values are nominal; tolerance on wall and DCR is not propagated.
 * Two EcoWire+ parts (6830, 6831) list a DC resistance (1.48 and 0.99 Ω/kft) that is lower than that

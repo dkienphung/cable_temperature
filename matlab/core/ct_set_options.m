@@ -7,14 +7,14 @@ for i = 1:2:numel(varargin)
     end
     o.(varargin{i}) = varargin{i + 1};
 end
-check(o, 'convection', {'ieee738', 'paper', 'churchill_chu'});
+check(o, 'convection', {'ieee738', 'paper', 'churchill_chu', 'morgan'});
 check(o, 'radiation', {'explicit', 'linearized'});
 check(o, 'joule_area', {'effective', 'geometric'});
 check(o, 'face_k', {'mean', 'left'});
 end
 
 function check(o, name, allowed)
-if ~any(strcmp(o.(name), allowed))
+if isfield(o, name) && ~any(strcmp(o.(name), allowed))
     error('ct_options:value', '%s must be one of: %s', name, strjoin(allowed, ', '));
 end
 end

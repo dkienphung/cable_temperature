@@ -129,7 +129,7 @@ def _value(f, a: float, b: float, t: float) -> float:
 # Model
 # ---------------------------------------------------------------------------
 _OPTION_CHOICES = {
-    "convection_model": ("ieee738", "paper", "churchill_chu"),
+    "convection_model": ("ieee738", "paper", "churchill_chu", "morgan"),
     "joule_area": ("effective", "geometric"),
     "radiation": ("explicit", "linearized"),
     "face_k": ("mean", "left"),
