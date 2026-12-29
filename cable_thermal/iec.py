@@ -1,8 +1,7 @@
 """Standard methods used as independent cross-checks.
 
-NOTE: the numerical constants of the standards below (Z, E, g; K, beta, sigma_c; and the non-adiabatic
-constants X, Y used in reproduce.py) were entered from memory and have not been compared with the text of
-IEC 60287 / IEC 60949. Check them against the standards before using these functions for design.
+The constants and formulas were checked in December 2026 against public sources that quote the standards
+(docs/FORMULAS.md, section 7), not against the paid text of IEC 60287 / IEC 60949 itself.
 
 IEC 60287-1-1 / 60287-2-1 (steady-state rating of a single cable in free air)
 --------------------------------------------------------------------------------
@@ -30,6 +29,14 @@ IEC 60949 (adiabatic short-circuit temperature rise)
 For copper: sigma_c = 3.45e6 J/(K m^3), beta = 234.5 K, rho_20 = 1.7241e-8 Ohm m -> K = 226.
 The linear resistance law of the paper, r = r20 (1 + alpha (T - 20)), corresponds to
 beta = 1/alpha - 20.
+
+Non-adiabatic: I = eps I_AD with the factor for a conductor (clause 5)
+
+    eps = sqrt(1 + X sqrt(t/S) + Y t/S),      X = F A,  Y = F^2 B            [t in s, S in mm^2]
+    A = C1 / sigma_c sqrt(sigma_i / rho_i),   B = C2 / sigma_c (sigma_i / rho_i)
+
+    C1 = 2464 mm/m, C2 = 1.22 K m mm^2/J; F = 0.7 allows for imperfect thermal contact.
+    Copper/XLPE: X = 0.41, Y = 0.12.
 """
 from __future__ import annotations
 
@@ -89,3 +96,18 @@ def iec60949_final_temperature(I: float, t: float, S_mm2: float, theta_i: float,
 def iec60949_current(theta_i: float, theta_f: float, t: float, S_mm2: float, K: float = 226.0,
                      beta: float = 234.5) -> float:
     return K * S_mm2 * np.sqrt(np.log((theta_f + beta) / (theta_i + beta)) / t)
+
+
+IEC60949_C1 = 2464.0    # mm/m
+IEC60949_C2 = 1.22      # K m mm²/J
+
+
+def iec60949_XY(sigma_c: float, sigma_i: float, rho_i: float, F: float = 0.7):
+    """X [(mm²/s)^0.5] and Y [mm²/s] of the non-adiabatic factor from the volumetric heat capacities of
+    conductor and insulation [J/(K m³)], the thermal resistivity of the insulation [K m/W] and the contact factor F."""
+    return F * IEC60949_C1 / sigma_c * np.sqrt(sigma_i / rho_i), F**2 * IEC60949_C2 / sigma_c * sigma_i / rho_i
+
+
+def iec60949_factor(t: float, S_mm2: float, X: float = 0.41, Y: float = 0.12) -> float:
+    """Non-adiabatic factor eps of a conductor (default: copper with XLPE insulation)."""
+    return float(np.sqrt(1.0 + X * np.sqrt(t / S_mm2) + Y * t / S_mm2))

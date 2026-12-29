@@ -51,7 +51,7 @@ Iw = ct_ampacity(mw, w.temp_max_C, 30);         % 11.61 A
 |---|---|
 | `core/` | model: `ct_model` (mesh of Figs. 4–7, areas and perimeters of Eqs. 6–24), `ct_coefficients` (TDMA coefficients of Eqs. 7–27), `ct_tdma` (Thomas algorithm), `ct_simulate`, `ct_steady_state`, `ct_ampacity`, `ct_time_constant`, materials, cable presets, options |
 | `heat/` | Eq. 25 printed/corrected, Eq. 26 (air density), Churchill–Chu, IEEE 738 forced convection, radiation |
-| `iec/` | IEC 60287 free-air rating, IEC 60949 adiabatic short circuit |
+| `iec/` | IEC 60287 free-air rating, IEC 60949 adiabatic and non-adiabatic short circuit |
 | `wires/` | AWG/stranding utilities, Alpha Wire / Habia / RS / Super Vu-Tron record conversion, wire → cable |
 | `util/` | JSON loading, plotting/export helpers (MATLAB and Octave), paper-curve comparison |
 | `data/` | the same JSON data as the Python package (digitized paper curves, materials, wire database, reference ratings) |
@@ -122,7 +122,12 @@ builder and `run_simulink_demo.m` as untested until they have run once in your M
 * Misspelled option names and invalid values are errors.
 * The cache of `run_wire_study` is tied to the settings, code and data.
 
-There are 23 checks in total, all PASS in Octave 8.4 (`results/run_tests_octave.log`).
+* Warnings for results outside the property data (`ct:propertyRange`) or above the rating (`ct:rating`),
+  and the error for an ampacity limit at or below the ambient temperature.
+* Replacement of the impossible datasheet resistances of parts 6830 and 6831.
+* The IEC 60949 non-adiabatic factor against a published example and table.
+
+There are 27 checks in total, all PASS in Octave 8.4 (`results/run_tests_octave.log`).
 
 ## Results (GNU Octave 8.4)
 
@@ -133,5 +138,6 @@ Same numbers as the Python version:
 * **Corrected inputs** (Joule heating of Fig. 10b for 70 mm², real copper mass for 150 mm²) with an
   air speed of 0.1 m/s: RMS difference to the paper 0.85 K and 0.63 K.
 * **Ampacity at 90 °C:** 338.2 A and 548.5 A (IEC 60287: 354.3 A and 561.0 A).
-* **Short circuit, 9.27 kA for 1 s:** peak 233.8 °C (IEC 60949: 250.0 °C adiabatic, 231.9 °C non-adiabatic).
+* **Short circuit, 9.27 kA for 1 s:** peak 233.8 °C (IEC 60949: 250.0 °C adiabatic, 240.6 °C
+  non-adiabatic, 233.9 °C non-adiabatic with the model's own material data).
 * **Wire campaign:** see `results/wires/comparisons.txt` and `wire_results_matlab.csv`.

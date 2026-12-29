@@ -32,6 +32,7 @@ Things the paper leaves open and how they are resolved (all configurable):
 from __future__ import annotations
 
 import difflib
+import functools
 import warnings
 from dataclasses import dataclass, field, fields, replace
 from typing import Callable, Optional, Sequence, Tuple, Union
@@ -63,6 +64,23 @@ def tdma(a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray) -> np.ndarr
     for i in range(n - 2, -1, -1):
         x[i] = dp[i] - cp[i] * x[i + 1]
     return x
+
+
+class TemperatureRangeWarning(UserWarning):
+    """A result lies outside the temperature range of the property data or above the cable's rating."""
+
+
+PROPERTY_RANGE_MARGIN = 5.0     # K beyond the tabulated range that is accepted without a warning
+
+
+def without_range_warnings(fn):
+    """Decorator for studies that go up to the rated temperature on purpose (the effect is reported there)."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kw):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", TemperatureRangeWarning)
+            return fn(*args, **kw)
+    return wrapper
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +391,7 @@ class CableThermalModel:
         rec_t, rec_T, rec_I, rec_Ta, rec_q, rec_pc, rec_pr, rec_st = ([0.0], [T.copy()], [float(Ifun(0.0))],
                                                                      [float(Tafun(0.0))], [np.nan], [np.nan],
                                                                      [np.nan], [np.nan])
+        T_low, T_high, time_above = T.copy(), T.copy(), 0.0
         for j in range(nsteps):
             t0, t1 = j * dt, (j + 1) * dt
             full = t1 <= t_end + tol
@@ -396,6 +415,9 @@ class CableThermalModel:
                 prad_sum += w * prad
                 stored += float(np.sum(C * (Tn - T)) / H)
                 T = Tn
+                T_low, T_high = np.minimum(T_low, T), np.maximum(T_high, T)
+                if T[0] > self.cable.max_continuous_temperature:
+                    time_above += hs
             if check_sampling:
                 s = [float(Ifun(t0 + x * H)) for x in (1e-6, 0.25, 0.5, 0.75, 1 - 1e-6)]
                 if max(s) - min(s) > 0.1 * max(map(abs, s)):
@@ -411,15 +433,53 @@ class CableThermalModel:
                 rec_pc.append(pconv)
                 rec_pr.append(prad_sum)
                 rec_st.append(stored)
+        self._check_temperatures(T_low, T_high, time_above)
         return SimulationResult(np.array(rec_t), np.array(rec_T), self.x.copy(), self.node_material,
                                 dict(self.probes), np.array(rec_I), np.array(rec_Ta), np.array(rec_q),
                                 np.array(rec_pc), np.array(rec_pr), np.array(rec_st), self.cable, self.opt)
 
     # ---------------------------------------------------------- steady state
+    def _check_temperatures(self, T_low, T_high, time_above: Optional[float] = None):
+        """Warn if the results leave the range of the property tables or exceed the rating.
+
+        Only properties that influence the result count: k of insulation and jacket, and for a
+        transient (``time_above`` given) also c_p of all materials.  The conductor's k is so high
+        that its temperature dependence is irrelevant."""
+        NA, NB, _ = self.opt.nodes_per_material
+        c, transient = self.cable, time_above is not None
+        found = {}
+        for mat, sel in ((c.conductor_material, slice(0, NA + 1)), (c.insulation_material, slice(NA, NA + NB + 1)),
+                         (c.jacket_material, slice(NA + NB, None))):
+            curves = ([] if mat is c.conductor_material else [mat.k]) + ([mat.cp] if transient else [])
+            ranges = [f.T_range for f in curves if len(getattr(f, "T", ())) > 1]     # constants have no range
+            if ranges:
+                lo, hi = max(r[0] for r in ranges), min(r[1] for r in ranges)
+                a, b = float(T_low[sel].min()), float(T_high[sel].max())
+                if a < lo - PROPERTY_RANGE_MARGIN or b > hi + PROPERTY_RANGE_MARGIN:
+                    a0, b0 = found.get((mat.name, lo, hi), (a, b))
+                    found[(mat.name, lo, hi)] = (min(a, a0), max(b, b0))
+        if found:
+            warnings.warn("temperatures leave the range of the material data (properties are held constant outside it): "
+                          + ", ".join(f"{n} {lo:g}-{hi:g} °C, calculated {a:.0f} to {b:.0f} °C"
+                                      for (n, lo, hi), (a, b) in found.items()), TemperatureRangeWarning, stacklevel=3)
+        peak, limit, sc = float(T_high[0]), c.max_continuous_temperature, c.short_circuit_temperature
+        if peak > limit + 0.05:
+            msg = f"the conductor reaches {peak:.0f} °C, above the continuous rating of {limit:g} °C"
+            if transient:
+                msg += f" for {time_above:.4g} s"
+                if sc is not None and sc > limit and peak > sc:
+                    msg += f" and above the short-circuit limit of {sc:g} °C"
+            warnings.warn(msg, TemperatureRangeWarning, stacklevel=3)
+
     def steady_state(self, current: float, ambient: Optional[float] = None, tol: float = 1e-9,
                      max_iter: int = 500, T_guess=None) -> np.ndarray:
         """Steady state (dt -> inf) of the same discrete equations, solved by Picard
         iteration with Newton-linearized radiation. Returns node temperatures [°C]."""
+        T = self._solve_steady(current, ambient, tol, max_iter, T_guess)
+        self._check_temperatures(T, T)
+        return T
+
+    def _solve_steady(self, current, ambient=None, tol=1e-9, max_iter=500, T_guess=None) -> np.ndarray:
         Tair = self.cable.ambient_temperature if ambient is None else float(ambient)
         T = np.full(self.n, Tair + 10.0) if T_guess is None else np.array(T_guess, dtype=float)
         for it in range(max_iter):
@@ -447,11 +507,15 @@ class CableThermalModel:
         from scipy.optimize import brentq
 
         T_max = self.cable.max_continuous_temperature if T_max is None else T_max
+        Tair = self.cable.ambient_temperature if ambient is None else float(ambient)
+        if not T_max > Tair:
+            raise ValueError(f"T_max = {T_max:g} °C must be above the ambient temperature of {Tair:g} °C: "
+                             "no current is permissible")
         idx = self.probes[location]
 
         def f(I):
             try:
-                return self.steady_state(I, ambient)[idx] - T_max
+                return self._solve_steady(I, Tair)[idx] - T_max
             except (RuntimeError, FloatingPointError):
                 return np.inf
 
@@ -461,7 +525,10 @@ class CableThermalModel:
                 lo, hi = hi, hi * 1.5
                 if hi > 1e6:
                     raise RuntimeError("no ampacity bracket found")
-            return brentq(f, lo, hi, xtol=1e-6)
+            I = brentq(f, lo, hi, xtol=1e-6)
+        T = self._solve_steady(I, Tair)
+        self._check_temperatures(T, T)
+        return I
 
 
 def simulate_bare_conductor_eq1(cable: CableSpec, current, ambient=None, t_end=None, dt=1.0,

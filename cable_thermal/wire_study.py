@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .heat_transfer import h_surface, q_radiation
-from .model import CableThermalModel
+from .model import CableThermalModel, without_range_warnings
 from .reproduce import AQUA, BLUE, GREY, INK, INK2, ORANGE, RED, VIOLET, YELLOW, _style
 from .wires import (all_alpha_wires, awg_sort_key, find_part, from_habia, from_rs, from_supervutron,
                     material_db, reference_ratings)
@@ -505,17 +505,13 @@ def write_report(rows, cmp, tr, sens, path):
         w(f"* {r['part']} ({r['awg']} AWG {r['insulation']}): {r['notes']}")
     rho = [(r["part"], r["awg"], r["R20_ohm_per_km"] * 1e-3 * r["metal_area_mm2"] * 1e-6) for r in rows
            if r["R20_source"] == "datasheet DCR"]
-    low = [x for x in rho if x[2] < 0.97 * 1.7241e-8]   # more than 3 % below annealed copper
-    for p, a, rr in low:
-        w(f"* {p} ({a} AWG): datasheet DCR × metal area of the stated stranding = {rr * 1e8:.2f}e-8 Ω·m, "
-          "below the resistivity of annealed copper (1.724e-8) – the DCR or the stranding on the datasheet is inconsistent; "
-          "the datasheet DCR is used.")
-    w(f"* Median implied resistivity of all parts with a DCR: {np.median([x[2] for x in rho]) * 1e8:.2f}e-8 Ω·m "
+    w(f"* Median implied resistivity of all parts with a usable DCR: {np.median([x[2] for x in rho]) * 1e8:.2f}e-8 Ω·m "
       "(tinned/stranded conductors, nominal values).")
     with open(path, "w") as fh:
         fh.write("\n".join(L) + "\n")
 
 
+@without_range_warnings
 def run_wire_study(out="results/wires"):
     _style()
     os.makedirs(os.path.join(out, "figures"), exist_ok=True)

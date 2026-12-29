@@ -94,6 +94,10 @@ Comparisons with published ratings (`results/wires/RESULTS_WIRES.md` §3, `fig23
 * Single horizontal wire in still air, no bundling, no enclosure, no solar load.
 * Emissivity 0.85 for all colours and materials (±0.1 → about ±2 % ampacity).
 * Datasheet values are nominal; tolerance on wall and DCR is not propagated.
-* Two EcoWire+ parts (6830, 6831) list a DC resistance that implies a resistivity below that of
-  copper for the stated stranding – the datasheet value is used and flagged.
+* Two EcoWire+ parts (6830, 6831) list a DC resistance (1.48 and 0.99 Ω/kft) that is lower than that
+  of solid pure copper of the same gauge, which is impossible. The model uses 1.02 × annealed copper
+  for the stated stranding instead (1.738 and 1.093 Ω/kft; 1.02 is the median of Alpha's other bare
+  copper parts). This lowers their ampacity by 8 % and 5 %. The database file keeps the datasheet
+  values.
+* No short-circuit temperature is given on the datasheets, so none is assumed for database wires.
 * Material properties are typical resin values, not those of the manufacturer's compound.

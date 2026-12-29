@@ -9,6 +9,7 @@
 
 clear; clc;
 root = setup_paths();
+ws0 = warning; warning('off', 'ct:propertyRange'); warning('off', 'ct:rating');   % tested separately below
 check = @(name, ok, msg) fprintf('%-62s %s  %s\n', name, ct_passfail(ok), msg);
 nfail = 0;
 
@@ -55,6 +56,38 @@ nfail = nfail + ~ok; check('unknown option names and invalid values are errors',
 k1 = ct_cache_key(struct('AMBIENT', 30, 'CONV', 'ieee738')); k2 = ct_cache_key(struct('AMBIENT', 70, 'CONV', 'ieee738'));
 ok = strcmp(k1, ct_cache_key(struct('AMBIENT', 30, 'CONV', 'ieee738'))) && ~strcmp(k1, k2); nfail = nfail + ~ok;
 check('wire-study cache key changes with the settings', ok, '');
+
+%% Warnings for results outside the property data or above the rating; ampacity limit; datasheet resistance
+warning('on', 'ct:propertyRange'); warning('on', 'ct:rating');
+c70 = ct_cable_preset('cable70'); m = ct_model(c70); ids = cell(1, 5);
+lastwarn('', ''); ct_simulate(m, c70.test_steps); ct_steady_state(m, 200); ct_ampacity(m, 70); [~, ids{1}] = lastwarn();
+lastwarn('', ''); ct_ampacity(m, 90); [~, ids{2}] = lastwarn();
+lastwarn('', ''); ct_steady_state(m, 1000); [~, ids{3}] = lastwarn();
+lastwarn('', ''); ct_simulate(m, [9270 1.5; 0 1], [], [], 90, 0.01); [sc, ids{4}] = lastwarn();
+w = ct_wire_find('2840/7'); mw = ct_model(ct_wire_to_cable(w, 30), [], 'convection', 'churchill_chu');
+lastwarn('', ''); ct_ampacity(mw, 200, 30); [~, ids{5}] = lastwarn();
+warning('off', 'ct:propertyRange'); warning('off', 'ct:rating');
+ok = isequal(ids, {'', 'ct:propertyRange', 'ct:rating', 'ct:rating', ''}) && ~isempty(strfind(sc, 'short-circuit limit of 250')); %#ok<STREMP>
+nfail = nfail + ~ok; check('warnings: property range, rating, short-circuit limit; no false alarm', ok, '');
+ok = true;
+for Tm = [30 25]
+    try, ct_ampacity(m, Tm, 30); ok = false; catch err, ok = ok && strcmp(err.identifier, 'ct_ampacity:Tmax'); end
+end
+nfail = nfail + ~ok; check('ampacity: clear error if the limit is not above the ambient', ok, '');
+w1 = ct_wire_find('6830'); w2 = ct_wire_find('6831');
+ok = abs(w1.r20 * 304.8 - 1.738) < 1e-3 && abs(w2.r20 * 304.8 - 1.093) < 1e-3; nfail = nfail + ~ok;
+check('impossible datasheet resistance (6830, 6831) replaced', ok, sprintf('%.3f, %.3f ohm/kft', w1.r20 * 304.8, w2.r20 * 304.8));
+
+%% IEC 60949 non-adiabatic factor: published example and X, Y table (sources: docs/FORMULAS.md, section 7)
+tab = [1.7e6 5 .29 .06 .40 .08; 1.7e6 6 .27 .05 .37 .07; 2.4e6 3.5 .41 .12 .57 .16; 2e6 3.5 .38 .10 .52 .14; 2e6 5 .32 .07 .44 .10];
+e = 0;
+for k = 1:size(tab, 1)
+    [~, X1, Y1] = ct_iec60949_factor(1, 70, 3.45e6, tab(k, 1), tab(k, 2));
+    [~, X2, Y2] = ct_iec60949_factor(1, 70, 2.5e6, tab(k, 1), tab(k, 2));
+    e = max(e, max(abs([X1 Y1 X2 Y2] - tab(k, 3:6))));
+end
+ep = ct_iec60949_factor(0.5, 121.91); ok = e < 0.0051 && abs(ep - 1.0134) < 2e-4; nfail = nfail + ~ok;
+check('IEC 60949 non-adiabatic factor = published example and table', ok, sprintf('%.4f, max table diff %.4f', ep, e));
 
 %% Discrete energy conservation
 cab = ct_cable_preset('cable70');
@@ -159,5 +192,6 @@ ok = numel(P) == 337 && all(ismember({'36', '30', '22', '10', '4', '1', '1/0'}, 
 [nn, dd] = ct_parse_stranding('133(7x19)/29', '8'); ok = ok && nn == 133 && abs(dd - ct_awg_diameter(29)) < 1e-15;
 nfail = nfail + ~ok; check('wire database: 337 parts, 36 ... 1/0 AWG, AWG/stranding parsing', ok, '');
 
+warning(ws0);
 fprintf('\n%d test(s) failed\n', nfail);
 if nfail > 0, error('run_tests:failed', '%d test(s) failed', nfail); end

@@ -38,6 +38,7 @@ nrec = floor(nsteps / record_every) + 2;
 r.t = nan(nrec, 1); r.T = nan(nrec, m.n); r.I = nan(nrec, 1); r.Ta = nan(nrec, 1);
 r.joule = nan(nrec, 1); r.p_conv = nan(nrec, 1); r.p_rad = nan(nrec, 1); r.stored = nan(nrec, 1);
 k = 1; r.t(1) = 0; r.T(1, :) = T; r.I(1) = If(0); r.Ta(1) = Taf(0);
+T_low = T; T_high = T; time_above = 0;
 for j = 1:nsteps
     t0 = (j - 1) * dt; t1 = j * dt; H = dt;
     if t1 > t_end + tol, t1 = t_end; H = t1 - t0; end
@@ -57,6 +58,8 @@ for j = 1:nsteps
         qj = qj + w * sum(q); qc = qc + w * h * m.p_out * (Tn(end) - Ta); qr = qr + w * prad;
         st = st + sum(C .* (Tn - T)) / H;
         T = Tn;
+        T_low = min(T_low, T); T_high = max(T_high, T);
+        if T(1) > m.cable.max_continuous_temperature, time_above = time_above + hs; end
     end
     if check_sampling
         s = [If(t0 + 1e-6 * H), If(t0 + 0.25 * H), If(t0 + 0.5 * H), If(t0 + 0.75 * H), If(t0 + (1 - 1e-6) * H)];
@@ -72,6 +75,7 @@ for j = 1:nsteps
         r.joule(k) = qj; r.p_conv(k) = qc; r.p_rad(k) = qr; r.stored(k) = st;
     end
 end
+ct_check_temperatures(m, T_low, T_high, time_above);
 f = {'t', 'T', 'I', 'Ta', 'joule', 'p_conv', 'p_rad', 'stored'};
 for i = 1:numel(f), r.(f{i}) = r.(f{i})(1:k, :); end
 r.probes = m.probes; r.x = m.x;

@@ -19,10 +19,12 @@ from scipy.optimize import least_squares
 
 from .cables import CABLE_70, CABLE_150, CableSpec
 from .heat_transfer import air_density_ieee738, h_natural, q_radiation
-from .iec import iec60287_free_air, iec60949_current, iec60949_final_temperature, iec60949_K
-from .model import CableThermalModel, ModelOptions, simulate_bare_conductor_eq1
-from .properties import digitized, material_at_reference, pvc, xlpe
+from .iec import (iec60287_free_air, iec60949_current, iec60949_factor, iec60949_final_temperature, iec60949_K,
+                  iec60949_XY)
+from .model import CableThermalModel, ModelOptions, simulate_bare_conductor_eq1, without_range_warnings
+from .properties import Material, digitized, material_at_reference, pvc, xlpe
 from .reference import ReferenceSolver
+from .wires import find_part
 
 # palette (reference categorical palette, slots chosen to mirror the paper's colour code)
 ORANGE, BLUE, GREY, VIOLET, AQUA, RED, YELLOW = "#eb6834", "#2a78d6", "#6b6a65", "#6250d6", "#1baf7a", "#e34948", "#eda100"
@@ -277,6 +279,27 @@ def combined_scenarios(speeds=(0.0, 0.05, 0.1, 0.125, 0.15, 0.2)):
     return out
 
 
+def property_extrapolation_effect(span=20.0):
+    """How much the results above 75 °C depend on holding the property curves constant there:
+    comparison with a linear extrapolation of the last ``span`` K of every curve (an estimate, not data)."""
+    def extrapolated(f):
+        T, V = np.array(f.T), np.array(f.values)
+        slope = np.polyfit(T[T >= T[-1] - span], V[T >= T[-1] - span], 1)[0]
+        return lambda x: f(x) + slope * np.maximum(np.asarray(x) - T[-1], 0.0)
+    mat = lambda m: Material(m.name, m.density, extrapolated(m.cp), extrapolated(m.k))
+    alt = lambda c: c.with_(conductor_material=mat(c.conductor_material), insulation_material=mat(c.insulation_material),
+                            jacket_material=mat(c.jacket_material))
+    pvc105 = find_part("3051").to_cable(30.0)
+    out = {}
+    for label, c, conv in (("70 mm², ampacity at 90 °C [A]", CABLE_70, "ieee738"), ("150 mm², ampacity at 90 °C [A]", CABLE_150, "ieee738"),
+                           ("22 AWG PVC wire (Alpha 3051), ampacity at 105 °C [A]", pvc105, "churchill_chu")):
+        out[label] = [CableThermalModel(x, convection_model=conv).ampacity() for x in (c, alt(c))]
+    out["70 mm², peak after 9.27 kA for 1 s from 90 °C [°C]"] = [
+        float(CableThermalModel(x).simulate(((9270.0, 1.0), (0.0, 1.0)), dt=0.005, T_init=90.0).T_center.max()) for x in (CABLE_70, alt(CABLE_70))]
+    return out
+
+
+@without_range_warnings
 def run_all(out="results", quick=False):
     _style()
     figdir = os.path.join(out, "figures")
@@ -431,16 +454,23 @@ def run_all(out="results", quick=False):
     rsc_long = m.simulate(prof, t_end=3600.0, dt=0.5, T_init=T0)
     tt = np.linspace(0, t_sc, 101)
     iec_curve = iec60949_final_temperature(Isc, tt, 70.0, T0[0], K_p, beta_p)
-    # IEC 60949 non-adiabatic factor eps = 1 + X sqrt(t/S) + Y t/S (Cu conductor, XLPE insulation: X=0.41, Y=0.12)
-    eps_na = 1 + 0.41 * np.sqrt(t_sc / 70.0) + 0.12 * t_sc / 70.0
+    # IEC 60949 non-adiabatic factor eps = sqrt(1 + X sqrt(t/S) + Y t/S): standard Cu/XLPE constants (contact factor
+    # F = 0.7), and the general formula with the model's own data and perfect contact (F = 1)
+    eps_na = iec60949_factor(t_sc, 70.0)
     T_nonadiabatic = iec60949_final_temperature(Isc / eps_na, t_sc, 70.0, T0[0], K_p, beta_p)
+    ins = cable.insulation_material
+    X1, Y1 = iec60949_XY(cable.conductor_mass * cp_ref / cable.effective_cross_section, float(ins.rho_cp(90.0)),
+                         1.0 / float(ins.k(90.0)), F=1.0)
+    eps_same = iec60949_factor(t_sc, 70.0, X1, Y1)
+    T_same = iec60949_final_temperature(Isc / eps_same, t_sc, 70.0, T0[0], K_p, beta_p)
     fig, axs = plt.subplots(1, 2, figsize=(11, 5.0))
     ax = axs[0]
     for probe, label, col in PROBES:
         ax.plot(rsc.t, rsc.probe(probe), color=col, label=f"{label} (model, Δt = 5 ms)")
     ax.plot(rsc.t, rsc.T_center, color=INK, lw=1, label="Conductor centre (model)")
     ax.plot(tt, iec_curve, color=VIOLET, ls="--", label="IEC 60949 adiabatic (same Cu data)")
-    ax.plot([t_sc], [T_nonadiabatic], "D", color=AQUA, ms=7, label=f"IEC 60949 non-adiabatic (ε = {eps_na:.3f})")
+    ax.plot([t_sc], [T_nonadiabatic], "D", color=AQUA, ms=7, label=f"IEC 60949 non-adiabatic, IEC data (ε = {eps_na:.3f})")
+    ax.plot([t_sc], [T_same], "o", mfc="none", mec=AQUA, mew=1.6, ms=9, label=f"IEC 60949 non-adiabatic, model's data (ε = {eps_same:.3f})")
     ax.plot(r10.t, r10.T_conductor_insulation, "s", color=RED, ms=5, label="Paper time step Δt = 10 s")
     ax.set_xlim(0, 20)
     ax.set_xlabel("Time [s]")
@@ -465,6 +495,8 @@ def run_all(out="results", quick=False):
                      "T_final_IEC60949_adiabatic_C": float(iec_curve[-1]),
                      "IEC60949_non_adiabatic_factor": float(eps_na),
                      "T_final_IEC60949_non_adiabatic_C": float(T_nonadiabatic),
+                     "IEC60949_factor_model_data_F1": float(eps_same),
+                     "T_final_IEC60949_model_data_F1_C": float(T_same),
                      "T_max_paper_dt10_C": float(r10.T_conductor_insulation.max())}
     summary["short_circuit"] = sc
 
@@ -553,6 +585,7 @@ def run_all(out="results", quick=False):
     summary["bare_conductor_eq1_end_C"] = float(Tb[-1])
 
     # ---------------------------------------------------------------- lab environment: elevation + indoor air movement
+    summary["property_extrapolation"] = property_extrapolation_effect()
     summary["combined_scenarios"] = combined_scenarios()
     summary["lab_environment"] = lab_environment_study(F("fig19_lab_environment_air_speed.png"), summary["combined_scenarios"])
 
@@ -704,7 +737,13 @@ def write_results_md(s, path):
     w("|---|---|---|---|---|")
     for k, v in s["steady_state"].items():
         w(f"| {k} | {v['ambient_C']:g} | {v['ampacity_90C_model_A']:.0f} | {v['ampacity_90C_IEC60287_paper_k_A']:.0f} | {v['ampacity_90C_IEC60287_IEC_rhoT_A']:.0f} |")
-    w("\nThe paper's property curves end at 75 °C and are held constant above (documented limitation).\n")
+    w("\nThe paper's property curves end at 75 °C and are held constant above. Estimate of how much this matters, by "
+      "extrapolating the last 20 K of every curve linearly instead (an estimate, not measured data):\n")
+    w("| Result | held constant (used) | extrapolated |")
+    w("|---|---|---|")
+    for lab, (a, b) in s["property_extrapolation"].items():
+        w(f"| {lab} | {a:.1f} | {b:.1f} |")
+    w("")
     scv = s["short_circuit"]["cable70"]
     w("## 5. Short circuit (70 mm²)\n")
     w(f"Load {scv['I_load_A']:.0f} A (steady {scv['T_initial_C']:.1f} °C), then {scv['I_sc_A'] / 1e3:.2f} kA for {scv['t_sc_s']:g} s "
@@ -712,8 +751,11 @@ def write_results_md(s, path):
       f"β = {scv['beta_paper_data']:.1f} K; standard IEC copper K = {scv['K_IEC_copper']:.1f}).\n")
     w(f"* model peak conductor temperature: {scv['T_max_model_center_C']:.1f} °C (centre), {scv['T_max_model_conductor_insulation_C']:.1f} °C (conductor-insulation boundary)")
     w(f"* IEC 60949 adiabatic: {scv['T_final_IEC60949_adiabatic_C']:.1f} °C (upper bound: no heat leaves the conductor)")
-    w(f"* IEC 60949 non-adiabatic (ε = 1 + X√(t/S) + Y t/S, Cu/XLPE X = 0.41, Y = 0.12 → ε = {scv['IEC60949_non_adiabatic_factor']:.3f}): "
-      f"{scv['T_final_IEC60949_non_adiabatic_C']:.1f} °C - the model's heat flow into the XLPE gives practically the same result")
+    w(f"* IEC 60949 non-adiabatic, ε = √(1 + X√(t/S) + Y t/S), IEC constants for Cu/XLPE (X = 0.41, Y = 0.12, imperfect "
+      f"contact F = 0.7) → ε = {scv['IEC60949_non_adiabatic_factor']:.3f}: {scv['T_final_IEC60949_non_adiabatic_C']:.1f} °C")
+    w(f"* IEC 60949 non-adiabatic with the model's own assumptions (paper's XLPE data, perfect contact F = 1) → "
+      f"ε = {scv['IEC60949_factor_model_data_F1']:.3f}: {scv['T_final_IEC60949_model_data_F1_C']:.1f} °C. The model agrees with the IEC formula "
+      "when both use the same data; the rest of the difference comes from the contact factor and the XLPE data.")
     w(f"* with the paper's Δt = 10 s the 1 s pulse is not resolved (peak {scv['T_max_paper_dt10_C']:.1f} °C) - short circuits need Δt ≪ t_sc.\n")
     w("## 6. Sensitivity of the 70 mm² end-of-test temperature\n")
     sb = s["sensitivity_cable70_end_of_test"]

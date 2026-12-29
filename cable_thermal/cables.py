@@ -33,7 +33,7 @@ class CableSpec:
     elevation: float = 0.0             # site elevation H [m] used in Eq. (26)
     test_steps: Tuple[Tuple[float, float], ...] = ()   # ((I_rms [A], duration [s]), ...)
     max_continuous_temperature: float = 90.0
-    short_circuit_temperature: float = 250.0
+    short_circuit_temperature: Optional[float] = 250.0   # None = not known
     notes: Tuple[str, ...] = ()
 
     # --- geometry ---------------------------------------------------------

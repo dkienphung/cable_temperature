@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import warnings
 
 import numpy as np
 
@@ -116,9 +117,16 @@ def cmd_steady(args):
           f"(h_conv = {res['h_conv']:.2f} W/m²K)")
 
 
+def _ampacity(m, tmax, ambient):
+    try:
+        return m.ampacity(tmax, ambient)
+    except ValueError as e:
+        raise SystemExit(f"error: {e}")
+
+
 def cmd_ampacity(args):
     m = _model(args)
-    I = m.ampacity(args.tmax, args.ambient)
+    I = _ampacity(m, args.tmax, args.ambient)
     print(f"steady-state current giving {args.tmax:g} °C at the conductor: {I:.1f} A")
 
 
@@ -153,7 +161,7 @@ def cmd_wire(args):
                         elevation=args.elevation, air_speed=args.air_speed, air_flow_angle=args.air_angle)
     m = CableThermalModel(c, opts)
     tmax = args.tmax if args.tmax is not None else float(w.temp_max_C)
-    print(f"  ampacity (conductor {tmax:g} °C, air {args.ambient:g} °C, {args.convection}): {m.ampacity(tmax, args.ambient):.2f} A")
+    print(f"  ampacity (conductor {tmax:g} °C, air {args.ambient:g} °C, {args.convection}): {_ampacity(m, tmax, args.ambient):.2f} A")
     if args.current is not None:
         T = m.steady_state(args.current, args.ambient)
         print(f"  steady state at {args.current:g} A: conductor {T[0]:.2f} °C, surface {T[-1]:.2f} °C")
@@ -257,7 +265,10 @@ def main(argv=None):
     s.set_defaults(func=cmd_reproduce)
 
     args = p.parse_args(argv)
-    args.func(args)
+    with warnings.catch_warnings():              # show warnings as plain one-line messages
+        warnings.simplefilter("default", UserWarning)
+        warnings.showwarning = lambda message, *_a, **_k: print(f"warning: {message}", file=sys.stderr)
+        args.func(args)
 
 
 if __name__ == "__main__":

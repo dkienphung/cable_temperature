@@ -7,6 +7,11 @@ d = rec.conductor_diameter_in * IN;
 notes = {};
 if isfield(rec, 'dcr_ohm_per_kft_20C') && ~isempty(rec.dcr_ohm_per_kft_20C)
     r20 = rec.dcr_ohm_per_kft_20C / KFT; rsrc = 'datasheet DCR';
+    if r20 * area < 0.97 * 1.7241e-8     % more than 3 % below pure copper: physically impossible (parts 6830, 6831)
+        r20 = 1.02 * 1.7241e-8 / area; rsrc = 'computed (datasheet DCR implausible)';
+        notes{end + 1} = sprintf(['datasheet DCR of %g ohm/kft is below that of pure copper for this stranding; ' ...
+            '%.3f ohm/kft computed from the metal area is used instead'], rec.dcr_ohm_per_kft_20C, r20 * KFT);
+    end
 else
     r20 = 1.7241e-8 / area; rsrc = 'computed (no DCR on datasheet)';
     notes{end + 1} = 'DC resistance computed from area with annealed-copper resistivity';

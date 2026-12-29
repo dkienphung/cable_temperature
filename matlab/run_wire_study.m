@@ -9,6 +9,7 @@
 
 clear; clc;
 root = setup_paths();
+ws0 = warning; warning('off', 'ct:propertyRange'); warning('off', 'ct:rating');   % rated temperatures are reached on purpose here
 out = fullfile(root, 'results', 'wires');
 if ~exist(out, 'dir'), mkdir(out); end
 P = ct_palette(); deg = char(176);
@@ -192,3 +193,4 @@ ct_save_fig(f, fullfile(out, 'fig25_22awg_insulation_transient.png'));
 fid = fopen(fullfile(out, 'comparisons.txt'), 'a'); fprintf(fid, '%s\n', L22{:}); fclose(fid);
 fprintf('%s\n', L22{:});
 fprintf('results written to %s\n', out);
+warning(ws0);

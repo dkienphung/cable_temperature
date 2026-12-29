@@ -15,6 +15,7 @@
 
 clear; clc;
 root = setup_paths();
+ws0 = warning; warning('off', 'ct:propertyRange'); warning('off', 'ct:rating');   % rated temperatures are reached on purpose here
 out = fullfile(root, 'results', 'paper');
 if ~exist(out, 'dir'), mkdir(out); end
 P = ct_palette();
@@ -170,20 +171,24 @@ rsc = ct_simulate(m, prof, [], 60, T0, 0.005, 4);
 ws = warning('off', 'ct_simulate:sampling');       % the unresolved dt = 10 s run is shown on purpose
 r10 = ct_simulate(m, prof, [], 60, T0, 10);
 warning(ws);
-eps_na = 1 + 0.41 * sqrt(tsc / 70) + 0.12 * tsc / 70;
-T_na = ct_iec60949('final', Isc / eps_na, tsc, 70, T0(1), K_p, beta_p);
+T_na = ct_iec60949('final', Isc / ct_iec60949_factor(tsc, 70), tsc, 70, T0(1), K_p, beta_p);
+mi = c.insulation_material;        % the same with the model's own data and perfect contact (F = 1)
+ep1 = ct_iec60949_factor(tsc, 70, c.conductor_mass_per_length * cp_ref / c.effective_cross_section, ...
+                         mi.density * ct_mat_cp(mi, 90), 1 / ct_mat_k(mi, 90), 1);
+T_na1 = ct_iec60949('final', Isc / ep1, tsc, 70, T0(1), K_p, beta_p);
 tt = linspace(0, tsc, 101);
 T_ad = ct_iec60949('final', Isc, tt, 70, T0(1), K_p, beta_p);
-say('short circuit %.2f kA, %g s from %.1f degC: model peak %.1f degC, IEC 60949 adiabatic %.1f, non-adiabatic %.1f, dt=10 s peak %.1f\n', ...
-    Isc / 1e3, tsc, T0(1), max(ct_probe(rsc, 'center')), T_ad(end), T_na, max(ct_probe(r10, 'conductor_insulation')));
-log_lines{end + 1} = sprintf('short_circuit Isc=%.1f K=%.2f beta=%.2f model_peak=%.2f iec_adiabatic=%.2f iec_nonadiabatic=%.2f', ...
-    Isc, K_p, beta_p, max(ct_probe(rsc, 'center')), T_ad(end), T_na);
+say('short circuit %.2f kA, %g s from %.1f degC: model peak %.1f degC, IEC 60949 adiabatic %.1f, non-adiabatic %.1f (model data %.1f), dt=10 s peak %.1f\n', ...
+    Isc / 1e3, tsc, T0(1), max(ct_probe(rsc, 'center')), T_ad(end), T_na, T_na1, max(ct_probe(r10, 'conductor_insulation')));
+log_lines{end + 1} = sprintf('short_circuit Isc=%.1f K=%.2f beta=%.2f model_peak=%.2f iec_adiabatic=%.2f iec_nonadiabatic=%.2f iec_nonadiabatic_model_data=%.2f', ...
+    Isc, K_p, beta_p, max(ct_probe(rsc, 'center')), T_ad(end), T_na, T_na1);
 f = ct_figure(7.5, 4.6); hold on; box on; grid on;
 for k = 1:3
     plot(rsc.t, ct_probe(rsc, probes{k}), '-', 'color', pcol{k}, 'linewidth', 1.8, 'displayname', [plabel{k} ' (dt = 5 ms)']);
 end
 plot(tt, T_ad, '--', 'color', P.violet, 'linewidth', 1.6, 'displayname', 'IEC 60949 adiabatic');
-plot(tsc, T_na, 'd', 'color', P.aqua, 'markerfacecolor', P.aqua, 'markersize', 8, 'displayname', 'IEC 60949 non-adiabatic');
+plot(tsc, T_na, 'd', 'color', P.aqua, 'markerfacecolor', P.aqua, 'markersize', 8, 'displayname', 'IEC 60949 non-adiabatic, IEC data');
+plot(tsc, T_na1, 'o', 'color', P.aqua, 'markersize', 9, 'linewidth', 1.6, 'displayname', 'IEC 60949 non-adiabatic, model data');
 plot(r10.t, ct_probe(r10, 'conductor_insulation'), 's', 'color', P.red, 'markerfacecolor', P.red, 'displayname', 'paper time step dt = 10 s');
 xlim([0 20]); xlabel('Time [s]'); ylabel(ct_lbl(['Temperature [' deg 'C]'])); ct_legend('east');
 title(ct_lbl(sprintf(['70 mm2: %.2f kA, %g s short circuit from %.0f ' char(176) 'C'], Isc / 1e3, tsc, T0(1))));
@@ -232,3 +237,4 @@ fid = fopen(fullfile(out, 'summary.txt'), 'w');
 fprintf(fid, '%s\n', log_lines{:});
 fclose(fid);
 say('figures and summary.txt written to %s\n', out);
+warning(ws0);

@@ -66,7 +66,14 @@ With Δt = 10 s the error is governed by the time step: the implicit Euler schem
 | cable70 | 19 | 338 | 354 | 372 |
 | cable150 | 23.5 | 548 | 561 | 596 |
 
-The paper's property curves end at 75 °C and are held constant above (documented limitation).
+The paper's property curves end at 75 °C and are held constant above. Estimate of how much this matters, by extrapolating the last 20 K of every curve linearly instead (an estimate, not measured data):
+
+| Result | held constant (used) | extrapolated |
+|---|---|---|
+| 70 mm², ampacity at 90 °C [A] | 338.2 | 337.3 |
+| 150 mm², ampacity at 90 °C [A] | 548.5 | 547.5 |
+| 22 AWG PVC wire (Alpha 3051), ampacity at 105 °C [A] | 11.6 | 11.4 |
+| 70 mm², peak after 9.27 kA for 1 s from 90 °C [°C] | 233.8 | 228.4 |
 
 ## 5. Short circuit (70 mm²)
 
@@ -74,7 +81,8 @@ Load 338 A (steady 90.0 °C), then 9.27 kA for 1 s (the current that IEC 60949 p
 
 * model peak conductor temperature: 233.8 °C (centre), 232.8 °C (conductor-insulation boundary)
 * IEC 60949 adiabatic: 250.0 °C (upper bound: no heat leaves the conductor)
-* IEC 60949 non-adiabatic (ε = 1 + X√(t/S) + Y t/S, Cu/XLPE X = 0.41, Y = 0.12 → ε = 1.051): 231.9 °C - the model's heat flow into the XLPE gives practically the same result
+* IEC 60949 non-adiabatic, ε = √(1 + X√(t/S) + Y t/S), IEC constants for Cu/XLPE (X = 0.41, Y = 0.12, imperfect contact F = 0.7) → ε = 1.025: 240.6 °C
+* IEC 60949 non-adiabatic with the model's own assumptions (paper's XLPE data, perfect contact F = 1) → ε = 1.045: 233.9 °C. The model agrees with the IEC formula when both use the same data; the rest of the difference comes from the contact factor and the XLPE data.
 * with the paper's Δt = 10 s the 1 s pulse is not resolved (peak 90.0 °C) - short circuits need Δt ≪ t_sc.
 
 ## 6. Sensitivity of the 70 mm² end-of-test temperature

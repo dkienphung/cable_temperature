@@ -5,7 +5,7 @@ cable150 Eq25=ieee738 end_model=38.686/37.248/34.504 end_paper=39.542/37.854/37.
 cable70 heat balance at 8600 s: joule=13.143 pc=7.399 pr=5.219 W/m
 cable70 ampacity90=338.22 iec_paper_k=354.30 iec_rhoT=371.55
 cable150 ampacity90=548.50 iec_paper_k=560.99 iec_rhoT=595.54
-short_circuit Isc=9274.8 K=203.36 beta=212.56 model_peak=233.83 iec_adiabatic=250.00 iec_nonadiabatic=231.87
+short_circuit Isc=9274.8 K=203.36 beta=212.56 model_peak=233.83 iec_adiabatic=250.00 iec_nonadiabatic=240.62 iec_nonadiabatic_model_data=233.88
 cable70 air_speed=0.00 end=44.770 rms=3.524
 cable70 air_speed=0.10 end=43.089 rms=2.051
 cable70 air_speed=0.20 end=39.215 rms=0.792

@@ -10,6 +10,8 @@ How a datasheet becomes a model (all choices documented in docs/WIRE_DATABASE.md
 * conductor: datasheet diameter D1; metal area from the stranding (ASTM B258 AWG diameters);
   r20 = datasheet DC resistance (ohm/1000 ft at 20 °C) when given, alpha = 0.00393 1/K
   (annealed copper, 20 °C); mass = 8960 kg/m3 x metal area (plating neglected);
+  a datasheet resistance that implies a resistivity more than 3 % below annealed copper is
+  physically impossible and is replaced by 1.02 x annealed copper / metal area (parts 6830, 6831);
 * insulation: one layer of wall t is represented as two equal sub-layers of the same material
   (the paper's 3-material scheme with B = C is exactly a single layer); insulation + jacket map
   to B and C. The outermost wall is adjusted so that the model's outer diameter equals the
@@ -36,6 +38,8 @@ IN = 25.4e-3                      # m per inch
 KFT = 304.8                       # m per 1000 ft
 RHO_CU_20 = 1.7241e-8             # ohm m, annealed copper (IEC 60028 / ASTM B3)
 ALPHA_CU_20 = 0.00393             # 1/K, annealed copper at 20 °C
+STRANDING_FACTOR = 1.02           # r20 of stranded / solid copper of equal metal area (Alpha bare-copper parts: median 1.02)
+MIN_RESISTIVITY_RATIO = 0.97      # datasheet DCR below this x annealed copper is not credible
 DEFAULT_EMISSIVITY = 0.85         # paper
 
 
@@ -145,6 +149,7 @@ class WireRecord:
             insulation_material=mats[0], jacket_material=mats[1], emissivity=emissivity,
             ambient_temperature=ambient, elevation=elevation,
             max_continuous_temperature=float(self.temp_max_C) if self.temp_max_C is not None else 90.0,
+            short_circuit_temperature=None,          # not on the datasheets
             notes=self.notes)
 
 
@@ -167,6 +172,10 @@ def from_alpha(rec: dict) -> WireRecord:
     notes = []
     if rec.get("dcr_ohm_per_kft_20C"):
         r20, r_src = rec["dcr_ohm_per_kft_20C"] / KFT, "datasheet DCR"
+        if r20 * area < MIN_RESISTIVITY_RATIO * RHO_CU_20:
+            r20, r_src = STRANDING_FACTOR * RHO_CU_20 / area, "computed (datasheet DCR implausible)"
+            notes.append(f"datasheet DCR of {rec['dcr_ohm_per_kft_20C']:g} ohm/kft is below that of pure copper for this "
+                         f"stranding; {r20 * KFT:.3f} ohm/kft computed from the metal area is used instead")
     else:
         r20, r_src = RHO_CU_20 / area, "computed (no DCR on datasheet)"
         notes.append("DC resistance computed from area with annealed-copper resistivity")
@@ -213,7 +222,7 @@ def from_supervutron(row: dict, meta: dict, packing: float = 0.80) -> WireRecord
     area = n * math.pi / 4 * ds**2
     d = math.sqrt(4 * area / (math.pi * packing))
     od = row["od_in"] * IN
-    return WireRecord("General Cable", "Super Vu-Tron " + row["catalog"], row["awg"], d, area, 1.02 * RHO_CU_20 / area,
+    return WireRecord("General Cable", "Super Vu-Tron " + row["catalog"], row["awg"], d, area, STRANDING_FACTOR * RHO_CU_20 / area,
                       "computed: annealed Cu x 1.02 stranding factor (not on datasheet)", [("EPR", (od - d) / 2)], od,
                       meta["temp_max_C"], "rubber (modelled as EPR)",
                       (f"conductor diameter estimated with packing factor {packing}", "insulation modelled with EPR (IEC) data"),

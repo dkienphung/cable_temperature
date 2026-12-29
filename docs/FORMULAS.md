@@ -61,7 +61,7 @@ Legend: ✅ correct · ⚠️ correct but ambiguous/incomplete · ❌ error.
 | Table 3, m = 1.74 kg/m (150 mm²) | ❌ physically impossible for the conductor: 150 mm² of copper weigh 1.34 kg/m and even the full 15 mm circle of solid copper only 1.58 kg/m. Probably the mass of the complete cable. Used as published (flagged). |
 | Table 3 materials / α | Not given. H07RN-F is a harmonised 450/750 V cable with **rubber (EPR) insulation and polychloroprene sheath**, not XLPE/PVC; the paper's XLPE/PVC curves and α = 0.0043 are used, as nothing else is given. |
 | Densities of XLPE / PVC | Not given (needed in Eqs. 13–27). Assumed 920 and 1400 kg/m³; ±20 % changes the end temperature by ∓0.15 K. |
-| Property curves (Figs. 2–3) | Only cover 20–75 °C. Digitized (tick-calibrated, < 0.3 % error) and held constant outside – relevant for 90 °C ratings and short circuits. |
+| Property curves (Figs. 2–3) | Only cover 20–75 °C. Digitized (tick-calibrated, < 0.3 % error) and held constant outside. Estimated effect (linear extrapolation instead): −0.3 % on the 90 °C ampacity, −1.4 % for a 105 °C PVC wire, −5 K on the short-circuit peak. The model warns when results leave the range by more than 5 K. |
 | Fig. 10b Joule heating | ❌ inconsistent with Table 1: I²r(T) from Table 1 data is 3.79 W/m at 120 A/19 °C and 12.8 W/m at 212 A/≈37 °C; Fig. 10b shows ≈3.4 and ≈10.7 W/m (−10 % … −16 %). |
 | Fig. 10b losses vs Fig. 9 temperatures | ❌ inconsistent with Eqs. 23–26: at the Fig. 9 surface temperatures, P_c + P_r from Eqs. 25–26 + radiation are 2.0 W/m (t = 1950 s) and 9.5 W/m (t = 8550 s); Fig. 10b shows 3.0 and 10.7 W/m. |
 | Fig. 10a | 28 nodal elements = 9+9+9+1 nodes – consistent with "nine nodes for each material". |
@@ -102,14 +102,36 @@ Legend: ✅ correct · ⚠️ correct but ambiguous/incomplete · ❌ error.
 | Steady state, constant k, vs exact cylinder solution `ΔT = q/(2πk) ln(r₂/r₁)`, `q/(4πk_A)` | < 2 % of ΔT with 9 nodes, < 0.2 % with 40 nodes (2nd-order in space) |
 | Discrete energy balance Σ C_i ΔT_i/Δt = ΣI²r − P_c − P_r | 5·10⁻¹⁰ W/m |
 | Adiabatic short circuit vs IEC 60949 `I²t = K²S² ln((θf+β)/(θi+β))` | < 0.05 K (K = 226 recovered from σ_c = 3.45 MJ/(K·m³), β = 234.5 K) |
-| Non-adiabatic short circuit (70 mm², 9.3 kA, 1 s, from 90 °C) | model 233.8 °C vs IEC 60949 non-adiabatic factor 231.9 °C |
+| Non-adiabatic short circuit (70 mm², 9.3 kA, 1 s, from 90 °C) | model 233.8 °C vs IEC 60949 non-adiabatic 233.9 °C with the model's own data and perfect contact (F = 1), 240.6 °C with the IEC constants (F = 0.7) |
 | Steady-state ampacity at 90 °C | model 338 A vs IEC 60287 (same k) 354 A (70 mm²); 548 A vs 561 A (150 mm²) – IEC uses its empirical h = Z/De^g + E |
 | Forced convection (optional extension) | K_angle(90°) = 1, K_angle(0°) = 0.388, q = max(q_c1, q_c2) reproduced; air speed 0 gives bit-identical results to the paper model; the reference solver agrees within 0.05 K at 0.2 m/s |
 | Long transient → steady state | identical to 1e-3 K |
 | Current steps that are not multiples of Δt | Joule energy of 4, 6 and 13 s pulses exact at Δt = 10 s (time steps are split at the breakpoints) |
 
-The constants of IEC 60287 (Z, E, g) and IEC 60949 (K, β, σ_c, X, Y) used in these checks were
-entered from memory and have not been compared with the text of the standards.
+### IEC constants used in these checks
+
+The IEC standards are sold documents and their text was not available here. The constants were
+checked in December 2026 against public sources that quote them:
+
+| Quantity | Value used | Confirmed by |
+|---|---|---|
+| Free air, single cable: Z, E, g | 0.21, 3.94, 0.60 | [Cableizer](https://www.cableizer.com/documentation/inst_air/), quoting IEC 60287-2-1 Ed. 2 Table 2 |
+| h = Z/De^g + E, T4 = 1/(π De h Δθs^¼), K_A | as implemented | [Cableizer h](https://www.cableizer.com/documentation/h_bs/), [T4](https://www.cableizer.com/documentation/T_4iii/), [K_A](https://www.cableizer.com/documentation/K_A/) |
+| Thermal resistivity XLPE, EPR, PVC (≤ 3 kV) | 3.5, 3.5, 5.0 K·m/W | [Cableizer](https://www.cableizer.com/documentation/rho_i/), quoting IEC 60287-2-1 |
+| Volumetric heat capacity XLPE, EPR, PVC | 2.4, 2.0, 1.7 MJ/(m³·K) | [Cableizer](https://www.cableizer.com/documentation/sigma_i/), quoting IEC 60853-2 |
+| Copper: K, β, σ_c, ρ₂₀, α₂₀ | 226, 234.5 K, 3.45 MJ/(m³·K), 1.7241·10⁻⁸ Ω·m, 0.00393 K⁻¹ | [CED course E04-028](https://www.cedengineering.com/userfiles/Practical%20Power%20Cable%20Ampacity%20Analysis-R1.pdf), Cableizer |
+| Non-adiabatic X, Y (Cu/XLPE) | 0.41, 0.12 | CED course E04-028 |
+| **Non-adiabatic factor** | **ε = √(1 + X√(t/S) + Y t/S)** | CED course, [IECCalc](https://ieccalc.com/standards/iec-60949/) (clauses 5.1–5.2), [Cableizer](https://www.cableizer.com/documentation/epsilon_k/) |
+
+> **Correction (December 2026).** The constants were right, but the non-adiabatic factor had been
+> programmed **without the square root**. It gave 231.9 °C instead of 240.6 °C for the 1 s short
+> circuit, and its close agreement with the model was a coincidence. The model itself does not use
+> this formula, so no other result is affected.
+
+The general form of the factor (C1 = 2464, C2 = 1.22, F = 0.7) reproduces the published X and Y of
+five insulation types for copper and aluminium to two decimals, and IECCalc's worked example
+(ε = 1.0134, 123.55 mm², 191.4 °C) is reproduced as well (`tests/test_iec.py`). C1 and C2 themselves
+are confirmed only through that table.
 
 ## 8. Optional extension: indoor air movement (not in the paper)
 

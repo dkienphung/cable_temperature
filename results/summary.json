@@ -343,8 +343,10 @@
    "T_max_model_center_C": 233.83092613538426,
    "T_max_model_conductor_insulation_C": 232.80223318204875,
    "T_final_IEC60949_adiabatic_C": 249.99999999999994,
-   "IEC60949_non_adiabatic_factor": 1.0507186586969959,
-   "T_final_IEC60949_non_adiabatic_C": 231.86621544243457,
+   "IEC60949_non_adiabatic_factor": 1.0250456861511081,
+   "T_final_IEC60949_non_adiabatic_C": 240.61828579660033,
+   "IEC60949_factor_model_data_F1": 1.0445993233723458,
+   "T_final_IEC60949_model_data_F1_C": 233.878723412098,
    "T_max_paper_dt10_C": 89.99207497402156
   }
  },
@@ -428,6 +430,24 @@
   ]
  },
  "bare_conductor_eq1_end_C": 48.86596435490188,
+ "property_extrapolation": {
+  "70 mm\u00b2, ampacity at 90 \u00b0C [A]": [
+   338.22449266484574,
+   337.2999737916699
+  ],
+  "150 mm\u00b2, ampacity at 90 \u00b0C [A]": [
+   548.4961261686459,
+   547.505285651348
+  ],
+  "22 AWG PVC wire (Alpha 3051), ampacity at 105 \u00b0C [A]": [
+   11.605457401012918,
+   11.447262991429142
+  ],
+  "70 mm\u00b2, peak after 9.27 kA for 1 s from 90 \u00b0C [\u00b0C]": [
+   233.84313605068803,
+   228.38802153780486
+  ]
+ },
  "combined_scenarios": {
   "speeds": [
    0.0,

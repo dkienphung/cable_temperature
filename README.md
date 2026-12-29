@@ -92,6 +92,14 @@ of `dt`. A function such as the `lambda` above is only sampled once per time ste
 when a pulse is shorter than `dt` or a function changes within a step; use a smaller `dt` then.
 Unknown option names raise an error.
 
+The model also warns (`TemperatureRangeWarning`) when
+
+* temperatures leave the range of the material data (20–75 °C for the paper's XLPE and PVC curves)
+  by more than 5 K, because the properties are held constant there;
+* the conductor exceeds the cable's continuous rating, or the short-circuit limit in a transient.
+
+`ampacity()` raises an error if the temperature limit is not above the ambient temperature.
+
 ## Formula check: summary (details in docs/FORMULAS.md)
 
 | Item | Finding |
@@ -146,7 +154,9 @@ All results use the Terrassa lab elevation (280 m) and still air, as in the pape
 * Ampacity at 90 °C: 338 A for 70 mm² at 19 °C (IEC 60287 with the same k: 354 A) and 548 A
   for 150 mm² at 23.5 °C (IEC 60287: 561 A).
 * Short circuit, 70 mm², 9.27 kA for 1 s from 90 °C: peak 233.8 °C. IEC 60949 gives 250 °C
-  adiabatic and 231.9 °C non-adiabatic. The paper's Δt = 10 s cannot resolve this case.
+  adiabatic and 240.6 °C non-adiabatic, or 233.9 °C with the model's own material data and perfect
+  thermal contact. The paper's Δt = 10 s cannot resolve this case. (Earlier versions gave 231.9 °C
+  for IEC: a square root was missing in the formula, see FORMULAS.md §7.)
 
 ## Laboratory environment: elevation and indoor air movement
 
@@ -234,7 +244,8 @@ docs/               FORMULAS.md (equation check), WIRE_DATABASE.md (wire data, s
 matlab/             MATLAB / Octave port (core, heat, iec, wires, simulink, run_*.m scripts)
 results/            figures, RESULTS.md, summary.json, CSV time series
 results/wires/      wire campaign: RESULTS_WIRES.md, wire_results.csv, comparisons.json, figures
-tests/              verification tests
+tests/              verification tests (`python -m pytest`); GitHub runs them, and the MATLAB
+                    checks in Octave, on every push (.github/workflows/tests.yml)
 ```
 
 The paper's curves were digitized from its published figures. The tick checks agree to better
