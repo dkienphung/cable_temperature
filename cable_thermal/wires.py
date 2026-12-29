@@ -16,7 +16,7 @@ How a datasheet becomes a model (all choices documented in docs/WIRE_DATABASE.md
   (the paper's 3-material scheme with B = C is exactly a single layer); insulation + jacket map
   to B and C. The outermost wall is adjusted so that the model's outer diameter equals the
   datasheet OD (the surface that convects and radiates);
-* surface: still air, emissivity 0.85 (paper), Churchill & Chu natural convection by default
+* surface: still air, emissivity 0.85 (paper), Morgan (1975) natural convection by default
   (Eq. 25 of the paper is a power law outside its range for thin wires).
 """
 from __future__ import annotations

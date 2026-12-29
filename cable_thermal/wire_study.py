@@ -36,7 +36,7 @@ GROUPS = {  # display group -> (material keys, colour)
     "EPR": (("EPR",), GREY),
 }
 AMBIENT = 30.0
-CONVECTION = "churchill_chu"
+CONVECTION = "morgan"                 # closest to NASA's single-wire measurements in air, docs/BUNDLES.md section 8
 
 
 def group_of(w) -> str:
@@ -87,6 +87,7 @@ def run_campaign(out_csv: str):
             Tmax = min(float(w.temp_max_C), 300.0)
             row["I_rated_A"] = m.ampacity(Tmax, AMBIENT)
             row["I_rated_A_eq25"] = m738.ampacity(Tmax, AMBIENT)
+            row["I_rated_A_churchill_chu"] = CableThermalModel(c, convection_model="churchill_chu").ampacity(Tmax, AMBIENT)
             row["I_105C_A"] = m.ampacity(105.0, AMBIENT)
             row["I_rise40K_A"] = m.ampacity(AMBIENT + 40.0, AMBIENT)
             row["tau_s"] = time_constant(m, row["I_rise40K_A"], AMBIENT)
@@ -114,7 +115,7 @@ def run_comparisons():
     for row in meta["rows"]:
         w = from_habia(row, meta)
         out = {"type": row["type"], "awg": row["awg"], "rating_A": row["current_rating_A"]}
-        for conv in ("churchill_chu", "ieee738"):
+        for conv in ("morgan", "ieee738"):
             m = CableThermalModel(w.to_cable(40.0), convection_model=conv)
             out[f"T_at_rating_{conv}"] = steady_T(m, row["current_rating_A"], 40.0)
             out[f"I_200C_{conv}"] = m.ampacity(200.0, 40.0)
@@ -133,7 +134,7 @@ def run_comparisons():
     for row in meta["rows"]:
         w = from_rs(row, meta)
         out = {"awg": row["awg"], "stranding": row["stranding"], "rating_A": row["current_rating_A"]}
-        for conv in ("churchill_chu", "ieee738"):
+        for conv in ("morgan", "ieee738"):
             m = CableThermalModel(w.to_cable(20.0), convection_model=conv)
             out[f"rise_at_rating_{conv}"] = steady_T(m, row["current_rating_A"], 20.0) - 20.0
             out[f"I_40K_{conv}"] = m.ampacity(60.0, 20.0)
@@ -144,7 +145,7 @@ def run_comparisons():
     for p in ("PV0830", "PV0630", "PV0430"):
         w = find_part(p)
         out = {"part": p, "awg": w.awg, "rating_A": w.rating_A}
-        for conv in ("churchill_chu", "ieee738"):
+        for conv in ("morgan", "ieee738"):
             m = CableThermalModel(w.to_cable(30.0), convection_model=conv)
             out[f"T_at_rating_{conv}"] = steady_T(m, w.rating_A, 30.0)
             out[f"I_90C_{conv}"] = m.ampacity(90.0, 30.0)
@@ -157,7 +158,7 @@ def run_comparisons():
         out = {"awg": row["awg"], "catalog": row["catalog"], "rating_A": row["current_rating_A"]}
         for pack in (0.75, 0.80, 0.85):
             w = from_supervutron(row, meta, pack)
-            for conv in ("churchill_chu", "ieee738"):
+            for conv in ("morgan", "ieee738"):
                 m = CableThermalModel(w.to_cable(30.0), convection_model=conv)
                 if pack == 0.80:
                     out[f"T_at_rating_{conv}"] = steady_T(m, row["current_rating_A"], 30.0)
@@ -223,7 +224,7 @@ def fig_ampacity(rows, path):
     for ax in axs[:, 0]:
         ax.set_ylabel("Current [A]")
     fig.suptitle(f"Model ampacity in still air at {AMBIENT:g} °C: coloured = conductor at the wire's rated temperature; "
-                 "grey = all wires at 105 °C (Churchill-Chu convection, ε = 0.85)", x=0.01, ha="left", fontsize=11)
+                 "grey = all wires at 105 °C (Morgan convection, ε = 0.85)", x=0.01, ha="left", fontsize=11)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -273,9 +274,9 @@ def fig_reference(res, path):
     lo, hi = 1.5, 600
     for lab, rows, key, col, mk in sets:
         x = [r["rating_A"] for r in rows]
-        k_cc = key + "_churchill_chu" + ("_pack0.80" if "Vu-Tron" in lab else "")
+        k_m = key + "_morgan" + ("_pack0.80" if "Vu-Tron" in lab else "")
         k_738 = key + "_ieee738" + ("_pack0.80" if "Vu-Tron" in lab else "")
-        ax.plot(x, [r[k_cc] for r in rows], mk, color=col, ms=6.5, label=lab + " - Churchill-Chu")
+        ax.plot(x, [r[k_m] for r in rows], mk, color=col, ms=6.5, label=lab + " - Morgan")
         ax.plot(x, [r[k_738] for r in rows], mk, mfc="none", mec=col, ms=6.5, label=lab + " - Eq. 25")
     ax.plot([lo, hi], [lo, hi], color=INK2, lw=1)
     ax.fill_between([lo, hi], [lo * 0.8, hi * 0.8], [lo * 1.2, hi * 1.2], color="#e4e3df", alpha=0.6, lw=0)
@@ -290,7 +291,7 @@ def fig_reference(res, path):
     ax = axs[1]
     hb = res["habia"]["rows"]
     xs = range(len(hb))
-    ax.plot(xs, [r["T_at_rating_churchill_chu"] for r in hb], "o-", color=VIOLET, label="Churchill-Chu")
+    ax.plot(xs, [r["T_at_rating_morgan"] for r in hb], "o-", color=VIOLET, label="Morgan")
     ax.plot(xs, [r["T_at_rating_ieee738"] for r in hb], "o--", mfc="none", color=VIOLET, label="Eq. 25 (paper)")
     ax.axhline(200, color=RED, lw=1)
     ax.text(0, 203, "PTFE rating 200 °C", color=RED, fontsize=8)
@@ -361,7 +362,7 @@ def sensitivity(path):
     cases = [("2840/7", "32 AWG PTFE"), ("3051", "22 AWG PVC"), ("391450", "14 AWG silicone"),
              ("786133", "6 AWG PVC"), ("780001", "1/0 AWG PVC")]
     variants = [("k ×0.7", dict(k=0.7)), ("k ×1.3", dict(k=1.3)), ("ε = 0.70", dict(eps=0.70)), ("ε = 0.95", dict(eps=0.95)),
-                ("Eq. 25 instead of Churchill-Chu", dict(conv="ieee738")), ("air 0.2 m/s", dict(v=0.2)),
+                ("Eq. 25 instead of Morgan", dict(conv="ieee738")), ("air 0.2 m/s", dict(v=0.2)),
                 ("ambient 40 °C", dict(Ta=40.0))]
     res = {}
     fig, ax = plt.subplots(figsize=(10, 4.8))
@@ -410,7 +411,7 @@ def write_report(rows, cmp, tr, sens, path):
     sim = [r for r in rows if r.get("I_rated_A")]
     w("# Wire database and test campaign\n")
     w("Generated by `python -m cable_thermal wire-study`. Model: the paper's radial FDM/TDMA model "
-      "(9 nodes per material, still air, emissivity 0.85, copper α = 0.00393 1/K) with Churchill–Chu natural "
+      "(9 nodes per material, still air, emissivity 0.85, copper α = 0.00393 1/K) with Morgan (1975) natural "
       f"convection (Eq. 25 results in brackets where shown). Ambient {AMBIENT:g} °C unless stated. "
       "Data sources and modelling choices: docs/WIRE_DATABASE.md.\n")
     w("## 1. Database coverage\n")
@@ -439,17 +440,27 @@ def write_report(rows, cmp, tr, sens, path):
             v = [r["I_rated_A"] for r in sim if r["awg"] == a and r["group"] == g]
             cells.append(f"{np.median(v):.3g}" if v else "")
         w(f"| {a} | " + " | ".join(cells) + " |")
-    w("\nAll per-part results (ampacity at rated temperature with both convection laws, at 105 °C, for a 40 K rise, "
+    w("\nAll per-part results (ampacity at rated temperature with Morgan, Churchill–Chu and Eq. 25, at 105 °C, for a 40 K rise, "
       "time constant, insulation temperature drop) are in `wire_results.csv`.\n")
+    w("**Effect of the convection formula** (ampacity relative to Morgan, median and range over the parts):\n")
+    w("| Outer diameter | parts | Churchill–Chu | Eq. 25 (paper) |")
+    w("|---|---|---|---|")
+    for lo, hi, lab in ((0, 1, "below 1 mm"), (1, 2, "1 to 2 mm"), (2, 5, "2 to 5 mm"), (5, 99, "above 5 mm"), (0, 99, "all")):
+        rr = [r for r in sim if lo <= r["OD_mm"] < hi]
+        q = [np.array([r[k] / r["I_rated_A"] - 1 for r in rr]) * 100 for k in ("I_rated_A_churchill_chu", "I_rated_A_eq25")]
+        w(f"| {lab} | {len(rr)} | " + " | ".join(f"{np.median(x):+.1f} % ({x.min():+.1f} to {x.max():+.1f})" for x in q) + " |")
+    w("\nNASA measured 25 single wires (20 to 26 AWG) in still air: rms error 3 K with Morgan, 25 K with Churchill–Chu and 73 K with "
+      "Eq. 25 (docs/BUNDLES.md §8). Until December 2026 this study used Churchill–Chu; those currents are in the column "
+      "`I_rated_A_churchill_chu`.\n")
     w("## 3. Comparison with manufacturer current ratings\n")
     w("### Habia PTFE type E (NEMA HP-3, 200 °C), 'Amps @ 40 °C'\n")
-    w("| Type | AWG | rating [A] | model T at rating [°C] CC (Eq.25) | model I for 200 °C [A] CC (Eq.25) | rating / model |")
+    w("| Type | AWG | rating [A] | model T at rating [°C] Morgan (Eq.25) | model I for 200 °C [A] Morgan (Eq.25) | rating / model |")
     w("|---|---|---|---|---|---|")
     for r in cmp["habia"]["rows"]:
-        w(f"| {r['type']} | {r['awg']} | {r['rating_A']} | {r['T_at_rating_churchill_chu']:.0f} ({r['T_at_rating_ieee738']:.0f}) | "
-          f"{r['I_200C_churchill_chu']:.1f} ({r['I_200C_ieee738']:.1f}) | {r['rating_A'] / r['I_200C_churchill_chu']:.2f} |")
-    ratios = [r["rating_A"] / r["I_200C_churchill_chu"] for r in cmp["habia"]["rows"]]
-    Tr = [r["T_at_rating_churchill_chu"] for r in cmp["habia"]["rows"]]
+        w(f"| {r['type']} | {r['awg']} | {r['rating_A']} | {r['T_at_rating_morgan']:.0f} ({r['T_at_rating_ieee738']:.0f}) | "
+          f"{r['I_200C_morgan']:.1f} ({r['I_200C_ieee738']:.1f}) | {r['rating_A'] / r['I_200C_morgan']:.2f} |")
+    ratios = [r["rating_A"] / r["I_200C_morgan"] for r in cmp["habia"]["rows"]]
+    Tr = [r["T_at_rating_morgan"] for r in cmp["habia"]["rows"]]
     w(f"\nAt the published currents the model gives conductor temperatures of {min(Tr):.0f}–{max(Tr):.0f} °C "
       f"(median {np.median(Tr):.0f} °C) in 40 °C air, i.e. below the 200 °C insulation limit by a margin that varies with size: "
       f"the ratings are {min(ratios):.2f}–{max(ratios):.2f} (median {np.median(ratios):.2f}) of the model current for 200 °C. "
@@ -464,27 +475,27 @@ def write_report(rows, cmp, tr, sens, path):
         w(f"| model {t} | " + " | ".join(f"{d[str(x)] if str(x) in d else d[x]:.2f}" for x in T) + " |")
     w("")
     w("### RS PRO PTFE type A (BS 3G 210), rating = 40 K rise, single wire in free air (20 °C air assumed)\n")
-    w("| AWG | stranding | rating [A] | model rise at rating [K] CC (Eq.25) | model current for 40 K [A] CC (Eq.25) |")
+    w("| AWG | stranding | rating [A] | model rise at rating [K] Morgan (Eq.25) | model current for 40 K [A] Morgan (Eq.25) |")
     w("|---|---|---|---|---|")
     for r in cmp["rs"]:
-        w(f"| {r['awg']} | {r['stranding']} | {r['rating_A']:g} | {r['rise_at_rating_churchill_chu']:.1f} ({r['rise_at_rating_ieee738']:.1f}) | "
-          f"{r['I_40K_churchill_chu']:.1f} ({r['I_40K_ieee738']:.1f}) |")
+        w(f"| {r['awg']} | {r['stranding']} | {r['rating_A']:g} | {r['rise_at_rating_morgan']:.1f} ({r['rise_at_rating_ieee738']:.1f}) | "
+          f"{r['I_40K_morgan']:.1f} ({r['I_40K_ieee738']:.1f}) |")
     w("")
     w("### Alpha Wire PV wire (XLPE + PVC jacket, 90 °C), datasheet current at 30 °C\n")
-    w("| Part | AWG | rating [A] | model T at rating [°C] CC (Eq.25) | model I for 90 °C [A] CC (Eq.25) |")
+    w("| Part | AWG | rating [A] | model T at rating [°C] Morgan (Eq.25) | model I for 90 °C [A] Morgan (Eq.25) |")
     w("|---|---|---|---|---|")
     for r in cmp["alpha_pv"]:
-        w(f"| {r['part']} | {r['awg']} | {r['rating_A']} | {r['T_at_rating_churchill_chu']:.1f} ({r['T_at_rating_ieee738']:.1f}) | "
-          f"{r['I_90C_churchill_chu']:.0f} ({r['I_90C_ieee738']:.0f}) |")
+        w(f"| {r['part']} | {r['awg']} | {r['rating_A']} | {r['T_at_rating_morgan']:.1f} ({r['T_at_rating_ieee738']:.1f}) | "
+          f"{r['I_90C_morgan']:.0f} ({r['I_90C_ieee738']:.0f}) |")
     w("")
     w("### General Cable Super Vu-Tron welding cable (90 °C, NEC 400.5(B) basis, 30 °C) – 6 AWG to 4/0 AWG\n")
     w("Conductor diameter not published: estimated from the metal area with a packing factor 0.80 (range 0.75–0.85 shown); "
       "rubber modelled with EPR data.\n")
-    w("| AWG | rating [A] | model T at rating [°C] CC (Eq.25) | model I for 90 °C [A], packing 0.75 / 0.80 / 0.85 (CC) |")
+    w("| AWG | rating [A] | model T at rating [°C] Morgan (Eq.25) | model I for 90 °C [A], packing 0.75 / 0.80 / 0.85 |")
     w("|---|---|---|---|")
     for r in cmp["super_vutron"]:
-        w(f"| {r['awg']} | {r['rating_A']} | {r['T_at_rating_churchill_chu']:.1f} ({r['T_at_rating_ieee738']:.1f}) | "
-          + " / ".join(f"{r[f'I_90C_churchill_chu_pack{p:.2f}']:.0f}" for p in (0.75, 0.80, 0.85)) + " |")
+        w(f"| {r['awg']} | {r['rating_A']} | {r['T_at_rating_morgan']:.1f} ({r['T_at_rating_ieee738']:.1f}) | "
+          + " / ".join(f"{r[f'I_90C_morgan_pack{p:.2f}']:.0f}" for p in (0.75, 0.80, 0.85)) + " |")
     w("")
     w("## 4. Same conductor (22 AWG), different insulation: 8 A step in 30 °C still air\n")
     w("| Part | insulation | steady conductor [°C] | surface [°C] | conductor after 60 s [°C] |")

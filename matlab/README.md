@@ -7,7 +7,7 @@ This folder is a self-contained MATLAB port of the Python package (`cable_therma
   digitized from the paper's Figs. 2–3, and convection and radiation per Eqs. 23–26;
 * the formula checks: Eq. 25 printed vs corrected, Eq. 26 units, IEC 60287 and IEC 60949;
 * the optional extensions: site elevation, indoor air speed (IEEE 738 forced convection) and
-  Churchill–Chu natural convection for thin wires;
+  Morgan or Churchill–Chu natural convection for thin wires;
 * the wire database: 337 Alpha Wire parts from 36 AWG to 1/0 AWG, plus the Habia, RS PRO,
   Alpha PV wire and Super Vu-Tron current ratings;
 * bundled wires: temperature of every wire and permissible currents ([docs/BUNDLES.md](../docs/BUNDLES.md));
@@ -25,7 +25,7 @@ cd matlab
 setup_paths                 % add the folders to the path
 run_tests                   % verification + parity with the Python results (all PASS)
 run_paper_study             % paper study -> results/paper/
-run_wire_study              % whole wire database -> results/wires/
+run_wire_study              % whole wire database -> results/wires/ (30 to 60 min in Octave)
 run_bundle_study            % bundled wires -> results/bundles/ (a few minutes in Octave)
 ```
 
@@ -43,8 +43,8 @@ m2 = ct_model(c, [], 'convection', 'paper');    % Eq. 25 exactly as printed (rho
 m3 = ct_model(c, [], 'air_speed', 0.2);         % indoor draught 0.2 m/s (IEEE 738)
 
 w  = ct_wire_find('3051');                      % Alpha Wire 22 AWG UL1007 PVC
-mw = ct_model(ct_wire_to_cable(w, 30), [], 'convection', 'churchill_chu');
-Iw = ct_ampacity(mw, w.temp_max_C, 30);         % 11.61 A
+mw = ct_model(ct_wire_to_cable(w, 30), [], 'convection', 'morgan');
+Iw = ct_ampacity(mw, w.temp_max_C, 30);         % 12.47 A
 
 c22 = ct_wire_to_cable(w, 30);
 b  = ct_bundle({c22, 19});                      % 19 equal wires; or a cell array with one cable per wire
@@ -58,7 +58,7 @@ rb = ct_bundle_simulate(b, [4 600; 0 600], 30); % 10 min at 4 A, 10 min without 
 | Folder | Contents |
 |---|---|
 | `core/` | model: `ct_model` (mesh of Figs. 4–7, areas and perimeters of Eqs. 6–24), `ct_coefficients` (TDMA coefficients of Eqs. 7–27), `ct_tdma` (Thomas algorithm), `ct_simulate`, `ct_steady_state`, `ct_ampacity`, `ct_time_constant`, materials, cable presets, options |
-| `heat/` | Eq. 25 printed/corrected, Eq. 26 (air density), Churchill–Chu, IEEE 738 forced convection, radiation |
+| `heat/` | Eq. 25 printed/corrected, Eq. 26 (air density), Churchill–Chu, Morgan, IEEE 738 forced convection, radiation |
 | `iec/` | IEC 60287 free-air rating, IEC 60949 adiabatic and non-adiabatic short circuit |
 | `wires/` | AWG/stranding utilities, Alpha Wire / Habia / RS / Super Vu-Tron record conversion, wire → cable |
 | `bundle/` | bundled wires: `ct_bundle` (geometry, mesh, links), `ct_bundle_steady`, `ct_bundle_ampacity`, `ct_bundle_simulate`, `ct_bundle_plot` |
@@ -124,7 +124,7 @@ builder and `run_simulink_demo.m` as untested until they have run once in your M
 * Churchill–Chu against a hand calculation.
 * The IEC 60287 iteration.
 * **Parity with Python:** both test sequences agree within 5e-5 K, the CSV rounding; the
-  ampacities of 10 database wires agree within 1e-5 relative.
+  ampacities of 10 database wires agree within 1e-5 relative for all three convection formulas.
 * **Simulink step emulation** = `ct_simulate`.
 * Current steps that are not multiples of `dt`: the Joule energy is exact, the end time is exact
   and a warning is given for steps shorter than `dt`.

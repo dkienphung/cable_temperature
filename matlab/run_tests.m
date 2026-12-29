@@ -60,7 +60,7 @@ check('wire-study cache key changes with the settings', ok, '');
 %% Warnings for results outside the property data or above the rating; ampacity limit; datasheet resistance
 warning('on', 'ct:propertyRange'); warning('on', 'ct:rating');
 c70 = ct_cable_preset('cable70'); m = ct_model(c70); ids = cell(1, 3);
-w = ct_wire_find('2840/7'); mw = ct_model(ct_wire_to_cable(w, 30), [], 'convection', 'churchill_chu');
+w = ct_wire_find('2840/7'); mw = ct_model(ct_wire_to_cable(w, 30), [], 'convection', 'morgan');
 quiet = {@() ct_simulate(m, c70.test_steps), @() ct_steady_state(m, 200), @() ct_ampacity(m, 70), @() ct_ampacity(mw, 200, 30)};
 ok = true;
 for k = 1:numel(quiet)      % only the model's own warnings count: Octave 11 also records messages about its library
@@ -161,17 +161,18 @@ end
 fid = fopen(fullfile(root, 'reference', 'python_wire_results.csv'));
 hdr = strsplit(fgetl(fid), ','); py = textscan(fid, repmat('%q', 1, numel(hdr)), 'Delimiter', ','); fclose(fid);
 pcol = @(nm) py{find(strcmp(hdr, nm))};
-pparts = pcol('part'); pI = str2double(pcol('I_rated_A')); pI2 = str2double(pcol('I_rated_A_eq25'));
+pparts = pcol('part'); pI = str2double(pcol('I_rated_A')); pI2 = str2double(pcol('I_rated_A_eq25')); pI3 = str2double(pcol('I_rated_A_churchill_chu'));
 test_parts = {'3051', '2840/7', '391000', '780001', 'PV0430', '6714', 'AZ221934', '2636', '5951', '1636'};
 emax = 0;
 for k = 1:numel(test_parts)
     w = ct_wire_find(test_parts{k}); c = ct_wire_to_cable(w, 30); j = find(strcmp(pparts, w.part_number));
-    I1 = ct_ampacity(ct_model(c, [], 'convection', 'churchill_chu'), min(w.temp_max_C, 300), 30);
+    I1 = ct_ampacity(ct_model(c, [], 'convection', 'morgan'), min(w.temp_max_C, 300), 30);
+    I3 = ct_ampacity(ct_model(c, [], 'convection', 'churchill_chu'), min(w.temp_max_C, 300), 30);
     I2 = ct_ampacity(ct_model(c, [], 'convection', 'ieee738'), min(w.temp_max_C, 300), 30);
-    emax = max([emax, abs(I1 / pI(j) - 1), abs(I2 / pI2(j) - 1)]);
+    emax = max([emax, abs(I1 / pI(j) - 1), abs(I2 / pI2(j) - 1), abs(I3 / pI3(j) - 1)]);
 end
 ok = emax < 1e-5; nfail = nfail + ~ok;
-check(sprintf('Python parity, ampacity of %d database wires', numel(test_parts)), ok, sprintf('max rel. diff %.1e', emax));
+check(sprintf('Python parity, ampacity of %d wires, 3 convection laws', numel(test_parts)), ok, sprintf('max rel. diff %.1e', emax));
 
 %% Simulink step function (no Simulink needed): emulate the discrete loop of build_cable_simulink_model
 cab = ct_cable_preset('cable70'); m = ct_model(cab);

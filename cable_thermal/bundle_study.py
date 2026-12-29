@@ -338,8 +338,8 @@ def write_report(s, table, path):
       "(result on the safe side).\n\n![](figures/fig27_nasa_validation.png)\n")
     c = s["single_air_churchill_chu"]
     a(f"**Convection of thin wires.** The Morgan (1975) correlation gives {v['single_air']['model']['rms']:.1f} K rms for the single wires "
-      f"in air; Churchill & Chu, used in the wire-database study, gives {c['rms']:.1f} K (mean {c['bias']:+.1f} K, too hot). "
-      "Bundles therefore use Morgan. The single-wire study has not been changed.\n")
+      f"in air; Churchill & Chu gives {c['rms']:.1f} K (mean {c['bias']:+.1f} K, too hot). "
+      "Bundles and the wire-database study therefore use Morgan.\n")
     a("## 2. Check against an independent field solution\n\nFull 2-D conduction on a fine grid (copper, insulation and air voids resolved, "
       "`reference2d.py`), constant properties, no radiation.\n\n| Bundle | hottest conductor, grid | model | difference | "
       "spread between conductors, grid | model |\n|---|---|---|---|---|---|")

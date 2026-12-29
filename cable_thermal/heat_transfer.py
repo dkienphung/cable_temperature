@@ -39,7 +39,8 @@ Eqs. (3a), (3b), (4a), (13a), (15a)::
 IEEE 738 prescribes using the LARGEST of q_c1, q_c2 and the natural-convection loss
 q_cn; ``h_surface`` does exactly that, so air_speed = 0 reproduces the paper.
 
-Natural convection for small diameters - NOT in the paper; optional ``model='churchill_chu'``.
+Natural convection for small diameters - NOT in the paper; optional ``model='churchill_chu'`` or
+``'morgan'`` (used for the wire database and for bundles: closest to measurements, docs/BUNDLES.md).
 Eq. (25) is a power law (Nu ~ Ra^0.25) fitted for overhead conductors (D of order 10-50 mm). For
 thin hook-up wires (D < ~3 mm, Ra < ~10) it under-predicts h. The Churchill & Chu (1975)
 correlation for a horizontal cylinder is valid for 1e-5 <= Ra_D <= 1e12::

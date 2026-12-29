@@ -15,7 +15,7 @@ if ~exist(out, 'dir'), mkdir(out); end
 P = ct_palette(); deg = char(176);
 
 AMBIENT = 30;                    % degC
-CONV = 'churchill_chu';          % natural convection for thin wires ('ieee738' = paper Eq. 25)
+CONV = 'morgan';                 % natural convection for thin wires ('ieee738' = paper Eq. 25, 'churchill_chu')
 DO_TAU = ~ct_is_octave();        % thermal time constants (slow in Octave)
 SUBSET = [];                     % [] = all parts, or e.g. {'3051','391000'}
 REUSE = true;                    % reuse results/wires/campaign.mat when settings, code and data are unchanged
@@ -154,9 +154,9 @@ loglog(SV(:, 1), SV(:, 4), '^', 'color', P.grey, 'markerfacecolor', P.grey, 'dis
 loglog([1.5 600], [1.5 600], 'k-', 'displayname', 'model = rating');
 set(gca, 'xscale', 'log', 'yscale', 'log'); xlim([1.5 600]); ylim([1.5 600]);
 xlabel('Manufacturer current rating [A]'); ylabel('Model current, same criterion [A]'); ct_legend('northwest');
-title('Model (Churchill-Chu) vs manufacturer ratings');
+title('Model (Morgan) vs manufacturer ratings');
 subplot(1, 2, 2); hold on; box on; grid on;
-plot(1:size(H, 1), H(:, 2), 'o-', 'color', P.violet, 'markerfacecolor', P.violet, 'displayname', 'Churchill-Chu');
+plot(1:size(H, 1), H(:, 2), 'o-', 'color', P.violet, 'markerfacecolor', P.violet, 'displayname', 'Morgan');
 plot(1:size(H, 1), H(:, 3), 'o--', 'color', P.violet, 'displayname', 'Eq. 25 (paper)');
 plot([1 size(H, 1)], [200 200], '-', 'color', P.red, 'displayname', ct_lbl(['PTFE rating 200 ' deg 'C']));
 awg_h = cellfun(@(r) r.awg, hrows, 'uniformoutput', false);

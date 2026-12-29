@@ -292,7 +292,7 @@ def property_extrapolation_effect(span=20.0):
     pvc105 = find_part("3051").to_cable(30.0)
     out = {}
     for label, c, conv in (("70 mm², ampacity at 90 °C [A]", CABLE_70, "ieee738"), ("150 mm², ampacity at 90 °C [A]", CABLE_150, "ieee738"),
-                           ("22 AWG PVC wire (Alpha 3051), ampacity at 105 °C [A]", pvc105, "churchill_chu")):
+                           ("22 AWG PVC wire (Alpha 3051), ampacity at 105 °C [A]", pvc105, "morgan")):
         out[label] = [CableThermalModel(x, convection_model=conv).ampacity() for x in (c, alt(c))]
     out["70 mm², peak after 9.27 kA for 1 s from 90 °C [°C]"] = [
         float(CableThermalModel(x).simulate(((9270.0, 1.0), (0.0, 1.0)), dt=0.005, T_init=90.0).T_center.max()) for x in (CABLE_70, alt(CABLE_70))]

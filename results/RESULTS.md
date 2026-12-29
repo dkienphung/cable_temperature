@@ -72,7 +72,7 @@ The paper's property curves end at 75 °C and are held constant above. Estimate 
 |---|---|---|
 | 70 mm², ampacity at 90 °C [A] | 338.2 | 337.3 |
 | 150 mm², ampacity at 90 °C [A] | 548.5 | 547.5 |
-| 22 AWG PVC wire (Alpha 3051), ampacity at 105 °C [A] | 11.6 | 11.4 |
+| 22 AWG PVC wire (Alpha 3051), ampacity at 105 °C [A] | 12.5 | 12.3 |
 | 70 mm², peak after 9.27 kA for 1 s from 90 °C [°C] | 233.8 | 228.4 |
 
 ## 5. Short circuit (70 mm²)

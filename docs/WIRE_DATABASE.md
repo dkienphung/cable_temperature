@@ -43,16 +43,29 @@ EPR 3, mica-glass + PTFE-fiberglass 10 (not simulated: no thermal data).
 | Single insulation layer | two equal sub-layers of the same material (paper scheme with B = C, mathematically a single layer) |
 | Insulation + jacket | layer B and layer C of the paper |
 | Outer diameter | outermost wall adjusted so that the model OD equals the datasheet OD (flagged when the change is > 5 %) |
-| Surface | horizontal wire, still air, ε = 0.85 (paper), natural convection **Churchill & Chu** (see below), sea level |
+| Surface | horizontal wire, still air, ε = 0.85 (paper), natural convection **Morgan (1975)** (see below), sea level |
 | Mesh / time step | 9 nodes per material (paper); transient Δt scaled to the wire's time constant |
 
 **Convection law.** The paper's Eq. 25 (IEEE 738, h ∝ D^−0.25 ΔT^0.25) is a power-law fit for
-overhead conductors (Ra ≈ 10²–10⁴⁺). Hook-up wires reach Ra < 1, where it under-predicts h; the
-Churchill & Chu (1975) correlation is valid for 10⁻⁵ ≤ Ra ≤ 10¹². Ratio of the ampacity with Eq. 25
-to that with Churchill–Chu over the database: median 0.84 for OD < 1 mm, 0.91 for 1–2 mm, 0.97 for
-2–5 mm, 1.01 above 5 mm. The RS PRO ratings (defined by a 40 K rise) are reproduced with
-Churchill–Chu (35–43 K) but not with Eq. 25 (52–58 K), so Churchill–Chu is the default for wires
-(`--convection` switches it).
+overhead conductors (Ra ≈ 10²–10⁴⁺). Hook-up wires reach Ra < 1, where it under-predicts h. The
+wire study uses the correlation of Morgan (1975), which is valid for 10⁻¹⁰ ≤ Ra ≤ 10¹²
+(formula: [BUNDLES.md §3](BUNDLES.md)). The reason is measurements: NASA measured 25 single wires
+(20 to 26 AWG) in still air.
+
+| Formula | rms error against NASA | ampacity relative to Morgan, median (range) |
+|---|---|---|
+| **Morgan** | **3 K** | 1 |
+| Churchill & Chu (1975) | 25 K (too hot) | −6.3 % (−8.1 to −1.6 %) |
+| Eq. 25 (paper) | 73 K (too hot) | −11.2 % (−27.3 to −0.1 %) |
+
+Ratio of the ampacity with Eq. 25 to that with Morgan: median 0.78 for OD < 1 mm, 0.84 for 1–2 mm,
+0.92 for 2–5 mm, 0.98 above 5 mm. `--convection` selects another formula.
+
+> **Change (December 2026).** Earlier versions used Churchill & Chu, partly because it reproduced the
+> RS PRO ratings (40 K rise) better: 35–43 K, against 30–36 K with Morgan. Measured temperatures are
+> better evidence than catalogue ratings, which are rounded and may contain a margin. The ampacities
+> are now 1.6 to 8.8 % higher (median 6.7 %). The earlier values are in the column
+> `I_rated_A_churchill_chu` of `wire_results.csv`.
 
 ## 3. Insulation materials
 
@@ -77,24 +90,25 @@ steady-state ampacity depends only on k; k ±30 % changes it by −6 … +4 % (l
 ## 4. What the test campaign does
 
 For every simulatable part (327): ampacity with the conductor at the wire's rated temperature in
-30 °C still air (Churchill–Chu and Eq. 25), ampacity at 105 °C, current for a 40 K rise, thermal
+30 °C still air (Morgan, Churchill–Chu and Eq. 25), ampacity at 105 °C, current for a 40 K rise, thermal
 time constant (63 %), insulation temperature drop → `results/wires/wire_results.csv`.
 
 Comparisons with published ratings (`results/wires/RESULTS_WIRES.md` §3, `fig23`, `fig24`):
 
 | Data set | Criterion of the rating | Model result |
 |---|---|---|
-| RS PRO PTFE type A, 26–22 AWG | 40 K rise, single wire in free air | rise at the rating 34.7 / 39.5 / 42.9 K |
-| Alpha Wire PV wire 8/6/4 AWG (XLPE + PVC jacket) | 90 °C wire, current @ 30 °C | conductor 77.3–77.6 °C at the rating; rating = 0.89 × model 90 °C ampacity |
-| Super Vu-Tron welding cable 6 AWG–4/0 AWG | 90 °C, NEC 400.5(B), 30 °C | conductor 75.6–78.0 °C at the rating; rating = 0.87–0.89 × model ampacity (conductor diameter estimated, packing 0.75–0.85 changes it by ±1 %) |
-| Habia PTFE type E, 32–12 AWG | "Amps @ 40 °C", 200 °C wire, basis not stated | conductor 112–191 °C at the rating (median 148 °C); rating = 0.69–0.97 × model 200 °C ampacity. Habia's ambient correction is steeper than the model's for a 200 °C conductor (0.28 vs 0.36 at 180 °C), consistent with a conductor limit below 200 °C |
+| RS PRO PTFE type A, 26–22 AWG | 40 K rise, single wire in free air | rise at the rating 29.9 / 33.6 / 36.3 K |
+| Alpha Wire PV wire 8/6/4 AWG (XLPE + PVC jacket) | 90 °C wire, current @ 30 °C | conductor 74.2–74.9 °C at the rating; rating = 0.86–0.87 × model 90 °C ampacity |
+| Super Vu-Tron welding cable 6 AWG–4/0 AWG | 90 °C, NEC 400.5(B), 30 °C | conductor 72.2–75.8 °C at the rating; rating = 0.84–0.87 × model ampacity (conductor diameter estimated, packing 0.75–0.85 changes it by ±1 %) |
+| Habia PTFE type E, 32–12 AWG | "Amps @ 40 °C", 200 °C wire, basis not stated | conductor 102–169 °C at the rating (median 131 °C); rating = 0.64–0.90 × model 200 °C ampacity. Habia's ambient correction is steeper than the model's for a 200 °C conductor (0.28 vs 0.34–0.36 at 180 °C), consistent with a conductor limit below 200 °C |
 
 ## 5. Limitations
 
 * Single horizontal wire in still air, no enclosure, no solar load. For bundled wires see [BUNDLES.md](BUNDLES.md).
-* **The ampacities are conservative.** NASA measurements of single wires in air show that Churchill & Chu makes thin
-  wires too hot. With Morgan's correlation (`--convection morgan`) the ampacities are about 7 % higher
-  ([BUNDLES.md §8](BUNDLES.md)).
+* **The ampacities contain no safety margin.** They are best estimates for one wire in still air. The model was up to
+  4.4 K too cold in the NASA tests, and all manufacturers rate their wires lower (0.64 to 0.95 of the model). Add a margin
+  for design.
+* Measurements exist only for 20 to 26 AWG and for the paper's 70 and 150 mm² cables. Other sizes are not verified.
 * Emissivity 0.85 for all colours and materials (±0.1 → about ±2 % ampacity).
 * Datasheet values are nominal; tolerance on wall and DCR is not propagated.
 * Two EcoWire+ parts (6830, 6831) list a DC resistance (1.48 and 0.99 Ω/kft) that is lower than that

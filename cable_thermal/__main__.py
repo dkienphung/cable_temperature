@@ -330,7 +330,7 @@ def main(argv=None):
 
     s = sub.add_parser("wire", help="ampacity / temperature of a database wire")
     common(s)
-    s.set_defaults(convection="churchill_chu")
+    s.set_defaults(convection="morgan")
     s.add_argument("--part", required=True)
     s.add_argument("--ambient", type=float, default=30.0)
     s.add_argument("--tmax", type=float, default=None, help="conductor limit (default: wire rating)")

@@ -5,9 +5,11 @@ import numpy as np
 import pytest
 
 from cable_thermal import CableThermalModel
+from cable_thermal.bundle import BundleOptions
 from cable_thermal.heat_transfer import h_churchill_chu, h_natural, nusselt_churchill_chu, rayleigh_prandtl
 from cable_thermal.properties import constant_material
 from cable_thermal.reference import analytic_steady_state_constant_props
+from cable_thermal.wire_study import CONVECTION
 from cable_thermal.wires import (IN, KFT, all_alpha_wires, alpha_wire_parts, awg_diameter_m, find_part, from_rs,
                                  material_db, parse_stranding, reference_ratings)
 
@@ -88,16 +90,17 @@ def test_churchill_chu_formula_and_limits():
     assert abs(h_churchill_chu(60, 20, 0.0147) / h_natural(60, 20, 0.0147, model="ieee738") - 1) < 0.15
 
 
-def test_rs_ptfe_ratings_correspond_to_about_40K():
+def test_rs_ptfe_ratings_stay_below_their_40K_rise():
     meta = reference_ratings()["rs_ptfe_type_a"]
     for row in meta["rows"]:
-        m = CableThermalModel(from_rs(row, meta).to_cable(20.0), convection_model="churchill_chu")
+        m = CableThermalModel(from_rs(row, meta).to_cable(20.0), convection_model=CONVECTION)
         rise = m.steady_state(row["current_rating_A"], 20.0)[0] - 20.0
-        assert 30.0 < rise < 50.0
+        assert 28.0 < rise < 40.0
 
 
 def test_wire_ampacity_regression():
-    m = CableThermalModel(find_part("3051").to_cable(30.0), convection_model="churchill_chu")
-    assert 11.0 < m.ampacity(105.0, 30.0) < 12.2
-    m = CableThermalModel(find_part("PV0430").to_cable(30.0), convection_model="churchill_chu")
+    assert CONVECTION == BundleOptions().convection_model          # one wire gives the same in the wire and the bundle study
+    m = CableThermalModel(find_part("3051").to_cable(30.0), convection_model=CONVECTION)
+    assert 11.8 < m.ampacity(105.0, 30.0) < 13.1
+    m = CableThermalModel(find_part("PV0430").to_cable(30.0), convection_model=CONVECTION)
     assert 140.0 < m.ampacity(90.0, 30.0) < 175.0                  # datasheet: 140 A at 30 °C

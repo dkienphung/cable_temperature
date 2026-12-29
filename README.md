@@ -219,16 +219,19 @@ python -m cable_thermal wire-study --out results/wires
 * **Material properties:** k, ρ and c_p for each insulation, with the source of every value
   (`cable_thermal/data/insulation_materials.json`).
 * **Convection:** for thin wires the paper's Eq. 25 is outside its range of validity, so the wire
-  study uses Churchill & Chu (option `--convection churchill_chu`). Eq. 25 under-predicts the
-  ampacity by about 16 % for wires under 1 mm OD.
+  study uses Morgan (1975). Against NASA's measurements of 25 single wires in still air the rms error is
+  3 K with Morgan, 25 K with Churchill & Chu (used until December 2026) and 73 K with Eq. 25. Eq. 25
+  under-predicts the ampacity by about 22 % for wires under 1 mm OD. The results of all three formulas are in
+  the table. The reproduction of the paper still uses Eq. 25.
+* **No safety margin:** the ampacities are best estimates for one wire in still air. Add a margin for design.
 
 Comparison of the model with the manufacturers' ratings:
 
 | Data set | Model result |
 |---|---|
-| RS PRO PTFE, rated for a 40 K rise | 35–43 K rise at the published currents |
-| Alpha PV wire and Super Vu-Tron welding cable (90 °C, 8 AWG to 4/0) | 76–78 °C at the published currents, so the ratings are 0.87–0.89 × the model's 90 °C ampacity |
-| Habia PTFE (200 °C) | conductor at 112–191 °C at the published currents, so the ratings stay below the 200 °C limit |
+| RS PRO PTFE, rated for a 40 K rise | 30–36 K rise at the published currents |
+| Alpha PV wire and Super Vu-Tron welding cable (90 °C, 8 AWG to 4/0) | 72–76 °C at the published currents, so the ratings are 0.84–0.87 × the model's 90 °C ampacity |
+| Habia PTFE (200 °C) | conductor at 102–169 °C at the published currents, so the ratings stay below the 200 °C limit |
 
 Figures are `results/wires/figures/fig20`–`fig26`; per-part results are in
 `results/wires/wire_results.csv`.
@@ -266,7 +269,7 @@ Figures are `results/bundles/figures/fig27`–`fig30`.
 
 ```
 cable_thermal/      model.py (paper FDM/TDMA), cables.py (Tables 1-4), properties.py,
-                    heat_transfer.py (Eqs. 23-26 + forced convection + Churchill-Chu), iec.py
+                    heat_transfer.py (Eqs. 23-26 + forced convection, Churchill-Chu, Morgan), iec.py
                     (IEC 60287 / 60949), reference.py (independent solver), reproduce.py (all
                     figures), wires.py (wire database -> model), wire_study.py (wire campaign),
                     bundle.py (bundled wires), reference2d.py (independent 2-D check),

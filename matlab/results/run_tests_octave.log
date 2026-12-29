@@ -1,5 +1,5 @@
 TDMA = dense solve                                             PASS  max diff 5.6e-17
-sparse tridiagonal solve = dense solve                         PASS  max diff 0.0e+00
+sparse tridiagonal solve = dense solve                         PASS  max diff 1.4e-17
 mesh areas, perimeters, mass: cable70                          PASS  28 nodes
 mesh areas, perimeters, mass: cable150                         PASS  28 nodes
 warning: current step(s) of 4 s are shorter than the time step dt = 10 s and are resolved with a single implicit step; use a smaller dt for accurate peak temperatures
@@ -57,7 +57,7 @@ thin wire: Churchill-Chu h > 1.6 x Eq. 25                      PASS
 IEC 60287 free-air iteration                                   PASS  I = 336.1 A
 Python parity, test sequence cable70                           PASS  max |dT| 5.0e-05 K (CSV has 6 digits)
 Python parity, test sequence cable150                          PASS  max |dT| 5.0e-05 K (CSV has 6 digits)
-Python parity, ampacity of 10 database wires                   PASS  max rel. diff 3.7e-06
+Python parity, ampacity of 10 wires, 3 convection laws         PASS  max rel. diff 3.7e-06
 Simulink step (Unit Delay + lookup + ct_simulink_step) = ct_simulate PASS  max |dT| 0.0e+00 K
 bundles: Python parity, 5 steady cases                         PASS  max diff 1.2e-08 (A, degC, W/m)
 bundles: Python parity, transient                              PASS  max diff 4.4e-09

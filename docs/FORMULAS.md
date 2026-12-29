@@ -169,6 +169,10 @@ for 10⁻⁵ ≤ Ra ≤ 10¹²:
 | 24 mm (paper, 150 mm² cable) | 1.4·10⁴–7·10⁴ | 1.09–1.12 |
 
 So Eq. 25 is adequate for the paper's cables, within about 10 % of Churchill–Chu, but not for
-hook-up wires. That is why the wire study uses Churchill–Chu (`convection_model="churchill_chu"`).
-The RS PRO 40 K-rise ratings support this choice: Churchill–Chu gives 35–43 K at the published
-currents, while Eq. 25 gives 52–58 K.
+hook-up wires.
+
+Measurements decide between the correlations for thin wires. For NASA's 25 single wires in still air
+(20 to 26 AWG) the rms error is 3 K with Morgan (1975), 25 K with Churchill–Chu and 73 K with Eq. 25
+([BUNDLES.md §8](BUNDLES.md)). The wire study therefore uses Morgan (`convection_model="morgan"`; until
+December 2026 it used Churchill–Chu). For the paper's cables Morgan and Eq. 25 give the same ampacity
+within 0.1 % (338.1 and 338.2 A; 548.3 and 548.5 A).

@@ -20,7 +20,7 @@ NASA's model has several parameters fitted to these tests, including tests in ai
 
 ![](figures/fig27_nasa_validation.png)
 
-**Convection of thin wires.** The Morgan (1975) correlation gives 3.2 K rms for the single wires in air; Churchill & Chu, used in the wire-database study, gives 25.2 K (mean +18.9 K, too hot). Bundles therefore use Morgan. The single-wire study has not been changed.
+**Convection of thin wires.** The Morgan (1975) correlation gives 3.2 K rms for the single wires in air; Churchill & Chu gives 25.2 K (mean +18.9 K, too hot). Bundles and the wire-database study therefore use Morgan.
 
 ## 2. Check against an independent field solution
 

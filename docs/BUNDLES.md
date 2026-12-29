@@ -140,10 +140,16 @@ The tests are in `tests/test_bundle.py`.
   [Multicable](https://www.multicable.com/resources/reference-data/current-carrying-capacity-of-copper-conductors/).
 * **Convection:** V. T. Morgan, *Advances in Heat Transfer* 11 (1975) 199–264.
 
-## 8. Side finding: the single-wire study is conservative
+## 8. Convection formula for single wires
 
-The wire-database study uses Churchill & Chu for natural convection. NASA's 25 single-wire runs in air
-show that this makes thin wires too hot (mean +18.9 K, rms 25.2 K), while Morgan gives rms 3.2 K. With
-Morgan the permissible currents in the database study would rise by about 7 % (2.6 to 8.6 % for 28 wires
-that were checked). The published wire results have **not** been changed; they are on the safe side. The option
-`--convection morgan` gives the other result.
+NASA's 25 single-wire runs in still air (20 to 26 AWG) show how good the convection formulas are for thin wires:
+
+| Formula | mean error | rms error |
+|---|---|---|
+| **Morgan (1975)** | −0.8 K | 3.2 K |
+| Churchill & Chu (1975) | +18.9 K | 25.2 K |
+| Eq. 25 of the paper (corrected) | +58.4 K | 73.0 K |
+
+The constants of Morgan were published in 1975 and not fitted to these runs. Since December 2026 the wire-database
+study uses Morgan as well, which raised its ampacities by 1.6 to 8.8 % (median 6.7 %). The reproduction of the
+paper keeps Eq. 25. For the paper's 70 and 150 mm² cables Morgan and Eq. 25 give the same ampacity within 0.1 %.
