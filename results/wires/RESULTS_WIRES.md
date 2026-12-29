@@ -80,7 +80,7 @@ All per-part results (ampacity at rated temperature with both convection laws, a
 | E 1419 | 14 | 43 | 166 (179) | 48.3 (45.9) | 0.89 |
 | E 1219 | 12 | 59 | 172 (182) | 64.9 (62.5) | 0.91 |
 
-At the published currents the model gives conductor temperatures of 112–191 °C (median 148 °C) in 40 °C air: the Habia ratings correspond to a conductor close to the 200 °C insulation limit (rating / model-200 °C current = 0.69–0.97, median 0.83).
+At the published currents the model gives conductor temperatures of 112–191 °C (median 148 °C) in 40 °C air, i.e. below the 200 °C insulation limit by a margin that varies with size: the ratings are 0.69–0.97 (median 0.83) of the model current for 200 °C. Habia does not state the conductor temperature its ratings are based on.
 
 Ambient correction factors (current at 200 °C conductor relative to 40 °C air):
 

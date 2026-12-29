@@ -9,7 +9,7 @@ and checked by:
 
 * **derivation / dimensional analysis** (each term in W/m or W/(m·K));
 * **the cited source** (IEEE Std 738-2012 for Eqs. 25–26, CIGRE TB 207 / IEEE 738 for Eq. 1);
-* **numerical tests** (`tests/test_model.py`, 17 tests): TDMA vs dense solver, exact mesh
+* **numerical tests** (`tests/test_model.py`, `tests/test_regressions.py`): TDMA vs dense solver, exact mesh
   geometry, discrete energy conservation, steady state vs analytic cylinder solution, adiabatic
   short circuit vs IEC 60949, independent 121-node Radau reference solver, IEC 60287 consistency.
 
@@ -48,7 +48,7 @@ Legend: ✅ correct · ⚠️ correct but ambiguous/incomplete · ❌ error.
 
 | Eq. | Content (as published) | Verdict | Correct form |
 |---|---|---|---|
-| 25 | `h = (3.645/π) ρ_air^0.25 D^−0.25 (T − T_air)^0.25` | ❌ | IEEE 738-2012 Eq. (5c): `q_cn = 3.645 ρ_f^0.5 D^0.75 (T_s−T_a)^1.25` [W/m]. Dividing by `πD(T_s−T_a)`: **`h = (3.645/π) ρ_f^0.5 D^−0.25 (T_s−T_a)^0.25`**. The exponent of ρ is 0.5, not 0.25. With ρ ≈ 1.18 kg/m³ the printed formula gives h about 4 % too low (70 mm² test: +0.42 K). Both versions are available (`--convection paper|ieee738`); the corrected one is the default. |
+| 25 | `h = (3.645/π) ρ_air^0.25 D^−0.25 (T − T_air)^0.25` | ❌ | IEEE 738-2012 Eq. (5a): `q_cn = 3.645 ρ_f^0.5 D^0.75 (T_s−T_a)^1.25` [W/m]. Dividing by `πD(T_s−T_a)`: **`h = (3.645/π) ρ_f^0.5 D^−0.25 (T_s−T_a)^0.25`**. The exponent of ρ is 0.5, not 0.25. With ρ ≈ 1.13–1.17 kg/m³ (H = 280 m) the printed formula gives h 3–4 % too low (70 mm² test: +0.33 K at the end). Both versions are available (`--convection paper|ieee738`); the corrected one is the default. |
 | 26 | `ρ_air = (1.293 − 1.525·10⁻⁴H + 6.379·10⁻⁹H²) / (1 + 0.00367 (T_air+T)/2)` with "T_air (K) and T (K)" | ❌ units | The formula is IEEE 738-2012 Eq. (14a) and requires the **film temperature in °C** (0.00367 ≈ 1/272.5). Taken literally in kelvin it gives ρ ≈ 0.62 kg/m³ at 21 °C (instead of 1.20), i.e. h −28 %. Implemented in °C. The elevation H is not given in the paper; the paper cables are preset to the Terrassa lab, H = 280 m (ρ −3.2 %, h −1.6 %; vs sea level +0.18 K on the 70 mm² test). |
 | – | ε = 0.85, σ | ✅ | σ = 5.670374419·10⁻⁸ W/(m²K⁴). |
 
@@ -69,30 +69,47 @@ Legend: ✅ correct · ⚠️ correct but ambiguous/incomplete · ❌ error.
 ## 6. Consequence: can Figs. 9–11 be reproduced?
 
 * **Numerics are not the issue.** The paper's scheme (9 nodes per material, Δt = 10 s) differs
-  from an independent 121-node Radau solution by < 0.01 K for both tests.
+  from an independent 121-node Radau solution by at most 0.010 K at the conductor-insulation and
+  insulation-jacket points and 0.022 K at the surface, for both tests. The scheme is second-order
+  accurate in space and first-order in time; at these settings the time step dominates.
 * **150 mm² cable (Fig. 11):** reproduced with the published data – mean error −0.4 K at the
   conductor-insulation and insulation-jacket points (RMS 0.45 / 0.39 K, mean relative error
-  −1.4 %), jacket-air −1.0 K. (All numbers with H = 280 m and still air.)
+  −1.4 %), jacket-air −1.0 K on average and −2.5 K at the end, so the surface temperature is not
+  well reproduced. With the real copper mass (1.34 kg/m instead of the impossible 1.74 kg/m) the
+  RMS error over all points falls from 0.73 to 0.43 K. (All numbers with H = 280 m, still air.)
 * **70 mm² cable (Fig. 9):** **not reproduced** with the published data – the model is
-  +3.3 K (mean) / +5.5 K (end) hotter. No formula correction explains this (all corrections
-  together < 1 K, Fig. 16). The early heating rate in Fig. 9 (≈ 2.5 K in the first 500 s with
-  ≈ 3.5–3.8 W/m) requires about 2.3× the heat capacity per unit length obtainable from Table 1
-  (368 J/(m·K)), and the late level about 1.3× the surface heat-transfer coefficient
-  (diagnostic least-squares fit, `results/RESULTS.md` §2). Together with the Fig. 10b
-  inconsistencies above, this indicates that the published Fig. 9/10 simulation used inputs
-  different from Table 1 (or a different heat capacity/heat-transfer implementation than
-  printed).
+  +3.3 K (mean) / +5.5 K (end) hotter, i.e. +27 % in temperature rise at the end. No formula
+  correction explains this (all corrections together < 1 K, Fig. 16). What the data do show:
+  * Fig. 10b has about 10 % less I²r than Table 1 gives (16 % less in the last step). Using this
+    alone reduces the RMS error from 3.5 to 2.2 K.
+  * With that I²r and an air speed of 0.1 m/s the RMS error is 0.85 K, and the same air speed is
+    compatible with the 150 mm² test when its real copper mass is used (0.63 K); see §8.
+  * Fig. 10b integrated over time implies an apparent heat capacity of 1.7× the model value at the
+    end of the first step, falling to 1.1× at the end of the test. It is not constant, so it is not
+    a property of the cable but another sign that Figs. 9 and 10b do not follow from Table 1.
+  * A least-squares fit of multipliers reaches 0.40 K RMS with, for example, 2.3× the heat capacity
+    and 1.35× h, or 2.1× and 1.07× on all losses with the lower I²r. **The fit is not unique**
+    (`results/RESULTS.md` §2) and its factors must not be read as measured properties. (Earlier
+    versions of this document wrongly presented the 2.3× as a requirement.)
+
+  The likely explanation is that the published simulation used inputs different from Table 1. Which
+  ones cannot be decided from the article alone: it needs the measured resistance and air speed.
 
 ## 7. Independent checks of the implementation
 
 | Check | Result |
 |---|---|
-| Steady state, constant k, vs exact cylinder solution `ΔT = q/(2πk) ln(r₂/r₁)`, `q/(4πk_A)` | < 2 % of ΔT with 9 nodes, < 0.2 % with 40 nodes (2nd-order convergence) |
+| Steady state, constant k, vs exact cylinder solution `ΔT = q/(2πk) ln(r₂/r₁)`, `q/(4πk_A)` | < 2 % of ΔT with 9 nodes, < 0.2 % with 40 nodes (2nd-order in space) |
 | Discrete energy balance Σ C_i ΔT_i/Δt = ΣI²r − P_c − P_r | 5·10⁻¹⁰ W/m |
 | Adiabatic short circuit vs IEC 60949 `I²t = K²S² ln((θf+β)/(θi+β))` | < 0.05 K (K = 226 recovered from σ_c = 3.45 MJ/(K·m³), β = 234.5 K) |
 | Non-adiabatic short circuit (70 mm², 9.3 kA, 1 s, from 90 °C) | model 233.8 °C vs IEC 60949 non-adiabatic factor 231.9 °C |
 | Steady-state ampacity at 90 °C | model 338 A vs IEC 60287 (same k) 354 A (70 mm²); 548 A vs 561 A (150 mm²) – IEC uses its empirical h = Z/De^g + E |
 | Forced convection (optional extension) | K_angle(90°) = 1, K_angle(0°) = 0.388, q = max(q_c1, q_c2) reproduced; air speed 0 gives bit-identical results to the paper model; the reference solver agrees within 0.05 K at 0.2 m/s |
+| Long transient → steady state | identical to 1e-3 K |
+| Current steps that are not multiples of Δt | Joule energy of 4, 6 and 13 s pulses exact at Δt = 10 s (time steps are split at the breakpoints) |
+
+The constants of IEC 60287 (Z, E, g) and IEC 60949 (K, β, σ_c, X, Y) used in these checks were
+entered from memory and have not been compared with the text of the standards.
 
 ## 8. Optional extension: indoor air movement (not in the paper)
 
@@ -109,10 +126,10 @@ K_angle = 1.194 − cos φ + 0.194 cos 2φ + 0.368 sin 2φ                      
 h = max(q_cn, q_c1, q_c2) / (π D (Ts − Ta))        (IEEE 738: use the largest)
 ```
 
-With a draught of about 0.18 m/s the 70 mm² test agrees with the paper (RMS 0.73 K instead of
-3.5 K), but the 150 mm² test agrees best at 0 m/s, so air movement alone does not explain the
-70 mm² discrepancy (see `results/RESULTS.md` §8 and `fig19`).
-| Long transient → steady state | identical to 1e-3 K |
+With the published inputs a draught of about 0.18 m/s makes the 70 mm² test agree with the paper
+(RMS 0.73 K instead of 3.5 K), while the 150 mm² test agrees best at 0 m/s. With the I²r of
+Fig. 10b (70 mm²) and the real copper mass (150 mm²), about 0.1 m/s is compatible with both tests
+(RMS 0.85 and 0.63 K). This is plausible but not proven (`results/RESULTS.md` §8, `fig19`).
 
 ## 9. Validity range of Eq. (25) for thin wires (wire database extension)
 

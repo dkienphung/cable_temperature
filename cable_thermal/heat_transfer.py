@@ -4,7 +4,7 @@ Natural convection - paper Eq. (25), taken from IEEE Std 738-2012 [26]::
 
     h = 3.645/pi * rho_air^0.25 * D^-0.25 * (T - T_air)^0.25          (as printed)
 
-IEEE Std 738-2012, Eq. (5c), gives the natural-convection heat loss per unit length::
+IEEE Std 738-2012, Eq. (5a), gives the natural-convection heat loss per unit length::
 
     q_cn = 3.645 * rho_f^0.5 * D0^0.75 * (Ts - Ta)^1.25                 [W/m]
 
@@ -94,7 +94,7 @@ def h_natural(T_surface_C, T_air_C, D: float, elevation_m: float = 0.0, model: s
 
 
 def q_convection_ieee738(T_surface_C, T_air_C, D: float, elevation_m: float = 0.0):
-    """IEEE 738-2012 Eq. (5c), natural convection loss per unit length [W/m] (reference)."""
+    """IEEE 738-2012 Eq. (5a), natural convection loss per unit length [W/m] (reference)."""
     rho = air_density_ieee738(T_surface_C, T_air_C, elevation_m)
     dT = np.asarray(T_surface_C, dtype=float) - T_air_C
     return 3.645 * rho**0.5 * D**0.75 * np.sign(dT) * np.abs(dT) ** 1.25

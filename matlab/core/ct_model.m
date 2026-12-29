@@ -9,7 +9,7 @@ function m = ct_model(cable, opt, varargin)
 %   elements on both sides (areas S_i,A, S_i,B, S_i,C) and the faces have perimeter
 %   p = 2 pi (x_i +- 0.5 dx), exactly as in Eqs. (6), (9), (12), (15), (18), (21), (24).
 if nargin < 2 || isempty(opt), opt = ct_options(); end
-for i = 1:2:numel(varargin), opt.(varargin{i}) = varargin{i + 1}; end
+opt = ct_set_options(opt, varargin{:});       % unknown names and invalid values are errors
 g = ct_cable_geometry(cable);
 NA = opt.nodes(1); NB = opt.nodes(2); NC = opt.nodes(3);
 dxA = g.R_A / NA; dxB = cable.insulation_thickness / NB; dxC = cable.jacket_thickness / NC;

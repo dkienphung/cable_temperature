@@ -79,10 +79,14 @@ these blocks:
 * **Unit Delay** (initial condition T0): holds the node-temperature state.
 * **Selector, Scope and To Workspace:** the outputs.
 
+A fixed-step Simulink model cannot split a time step at a current change. The builder warns when
+the current steps do not start at multiples of `dt` (this is the case for the 150 mm² test,
+Table 4) and suggests a suitable `dt`.
+
 To simulate another cable or other options, pass them to the builder:
 
 ```matlab
-build_cable_simulink_model(ct_cable_preset('cable150'), 'cable150_sim', ct_options('air_speed', 0.2))
+build_cable_simulink_model(ct_cable_preset('cable150'), 'cable150_sim', ct_options('air_speed', 0.2, 'dt', 2))
 ```
 
 **Important:** there is no MATLAB or Simulink in the environment where this code was written.
@@ -113,15 +117,21 @@ builder and `run_simulink_demo.m` as untested until they have run once in your M
 * **Parity with Python:** both test sequences agree within 5e-5 K, the CSV rounding; the
   ampacities of 10 database wires agree within 1e-5 relative.
 * **Simulink step emulation** = `ct_simulate`.
+* Current steps that are not multiples of `dt`: the Joule energy is exact, the end time is exact
+  and a warning is given for steps shorter than `dt`.
+* Misspelled option names and invalid values are errors.
+* The cache of `run_wire_study` is tied to the settings, code and data.
 
-There are 19 checks in total, all PASS in Octave 8.4 (`results/run_tests_octave.log`).
+There are 23 checks in total, all PASS in Octave 8.4 (`results/run_tests_octave.log`).
 
 ## Results (GNU Octave 8.4)
 
 Same numbers as the Python version:
 
 * **70 mm²:** end of the test 44.77 / 43.47 / 40.12 °C, against the paper's 39.31 / 37.52 / 35.21 °C.
-* **150 mm²:** 38.68 / 37.25 / 34.50 °C, against the paper's 39.54 / 37.85 / 37.00 °C.
+* **150 mm²:** 38.69 / 37.25 / 34.50 °C, against the paper's 39.54 / 37.85 / 37.00 °C.
+* **Corrected inputs** (Joule heating of Fig. 10b for 70 mm², real copper mass for 150 mm²) with an
+  air speed of 0.1 m/s: RMS difference to the paper 0.85 K and 0.63 K.
 * **Ampacity at 90 °C:** 338.2 A and 548.5 A (IEC 60287: 354.3 A and 561.0 A).
 * **Short circuit, 9.27 kA for 1 s:** peak 233.8 °C (IEC 60949: 250.0 °C adiabatic, 231.9 °C non-adiabatic).
 * **Wire campaign:** see `results/wires/comparisons.txt` and `wire_results_matlab.csv`.

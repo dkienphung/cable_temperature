@@ -17,7 +17,7 @@ AMBIENT = 30;                    % degC
 CONV = 'churchill_chu';          % natural convection for thin wires ('ieee738' = paper Eq. 25)
 DO_TAU = ~ct_is_octave();        % thermal time constants (slow in Octave)
 SUBSET = [];                     % [] = all parts, or e.g. {'3051','391000'}
-REUSE = true;                    % reuse results/wires/campaign.mat if it exists (delete it to recompute)
+REUSE = true;                    % reuse results/wires/campaign.mat when settings, code and data are unchanged
 
 %% 1. Campaign over the whole database
 parts = ct_alpha_parts();
@@ -28,10 +28,15 @@ rows = cell(numel(parts), numel(hdr));
 W = cell(1, numel(parts)); res = nan(numel(parts), 5);
 t0 = tic;
 cache = fullfile(out, 'campaign.mat');
+key = ct_cache_key(struct('AMBIENT', AMBIENT, 'CONV', CONV, 'DO_TAU', DO_TAU));
 if REUSE && exist(cache, 'file') && isempty(SUBSET)
-    S = load(cache); rows = S.rows; res = S.res; W = S.W;
-    fprintf('campaign results loaded from %s\n', cache);
-    parts = {};
+    S = load(cache);
+    if isfield(S, 'key') && strcmp(S.key, key)
+        rows = S.rows; res = S.res; W = S.W; parts = {};
+        fprintf('campaign results loaded from %s\n', cache);
+    else
+        fprintf('settings, code or data changed since %s was written: recomputing\n', cache);
+    end
 end
 for i = 1:numel(parts)
     w = ct_wire_from_alpha(parts{i}); W{i} = w;
@@ -55,7 +60,7 @@ for i = 1:numel(parts)
     if mod(i, 25) == 0, fprintf('%d / %d parts (%.0f s)\n', i, numel(parts), toc(t0)); end
 end
 keep = ~cellfun(@isempty, rows(:, 1));
-if ~isempty(parts) && isempty(SUBSET), save('-v7', cache, 'rows', 'res', 'W'); end
+if ~isempty(parts) && isempty(SUBSET), save('-v7', cache, 'rows', 'res', 'W', 'key'); end
 ct_write_csv(fullfile(out, 'wire_results_matlab.csv'), hdr, rows(keep, :));
 fprintf('campaign done: %d parts in %.0f s\n', sum(keep), toc(t0));
 

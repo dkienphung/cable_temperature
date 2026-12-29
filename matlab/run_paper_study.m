@@ -8,7 +8,8 @@
 %   3. Steady-state current-temperature relationship and ampacity vs IEC 60287
 %   4. 1 s short circuit vs IEC 60949 (adiabatic and non-adiabatic)
 %   5. Laboratory environment: elevation and indoor air movement
-%   6. Diagnostic inverse fit (heat-capacity and h multipliers) with fminsearch
+%   6. Air speed with corrected inputs (Joule heating of Fig. 10b, real copper mass of the 150 mm2 cable)
+%   7. Diagnostic inverse fit (heat-capacity and h multipliers) with fminsearch
 %
 %   Same model and numbers as the Python package (cable_thermal); run_tests checks the agreement.
 
@@ -166,7 +167,9 @@ tsc = 1;
 Isc = ct_iec60949('current', 250, tsc, 70, T0(1), K_p, beta_p);
 prof = @(t) Isc * (t < tsc) + Iload * (t >= tsc);
 rsc = ct_simulate(m, prof, [], 60, T0, 0.005, 4);
+ws = warning('off', 'ct_simulate:sampling');       % the unresolved dt = 10 s run is shown on purpose
 r10 = ct_simulate(m, prof, [], 60, T0, 10);
+warning(ws);
 eps_na = 1 + 0.41 * sqrt(tsc / 70) + 0.12 * tsc / 70;
 T_na = ct_iec60949('final', Isc / eps_na, tsc, 70, T0(1), K_p, beta_p);
 tt = linspace(0, tsc, 101);
@@ -207,7 +210,18 @@ for ic = 1:2
 end
 ct_save_fig(f, fullfile(out, 'fig19_lab_environment_air_speed.png'));
 
-%% 6. Diagnostic inverse fit (70 mm2): multipliers on heat capacity and h that reproduce Fig. 9
+%% 6. Air speed with corrected inputs: I2r of Fig. 10b (x0.90) for 70 mm2, 150 mm2 of real copper (1.344 kg/m)
+c150 = cables{2}; c150.conductor_mass_per_length = 8960 * 150e-6;
+for V = [0 0.1]
+    r1 = ct_simulate(ct_model(cables{1}, [], 'air_speed', V, 'joule_scale', 0.90), cables{1}.test_steps);
+    r2 = ct_simulate(ct_model(c150, [], 'air_speed', V), c150.test_steps);
+    s1 = ct_paper_compare(r1, figkeys{1}); s2 = ct_paper_compare(r2, figkeys{2});
+    say('corrected inputs, V = %.1f m/s: RMS %.2f K (70 mm2), %.2f K (150 mm2)\n', V, s1.all_rms, s2.all_rms);
+    log_lines{end + 1} = sprintf('corrected_inputs air_speed=%.2f rms_cable70=%.3f rms_cable150=%.3f', V, s1.all_rms, s2.all_rms); %#ok<SAGROW>
+end
+
+%% 7. Diagnostic inverse fit (70 mm2): multipliers that bring the model closest to Fig. 9.
+%  NOT unique (other factor sets fit equally well): do not read them as measured properties.
 c = cables{1};
 obj = @(p) ct_fit_rms(c, p, 'fig9_cable70');
 [pfit, rmsfit] = fminsearch(obj, [1 1], optimset('TolX', 2e-3, 'TolFun', 1e-3, 'MaxFunEvals', 120));

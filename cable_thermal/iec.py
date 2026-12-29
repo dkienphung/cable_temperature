@@ -1,5 +1,9 @@
 """Standard methods used as independent cross-checks.
 
+NOTE: the numerical constants of the standards below (Z, E, g; K, beta, sigma_c; and the non-adiabatic
+constants X, Y used in reproduce.py) were entered from memory and have not been compared with the text of
+IEC 60287 / IEC 60949. Check them against the standards before using these functions for design.
+
 IEC 60287-1-1 / 60287-2-1 (steady-state rating of a single cable in free air)
 --------------------------------------------------------------------------------
 For a single-core LV cable without metallic sheath/armour (lambda1 = lambda2 = 0,

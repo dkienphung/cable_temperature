@@ -42,12 +42,25 @@ def _parse_steps(text):
     return steps
 
 
+_SCENARIO_KEYS = ("cable", "overrides", "current_steps", "ambient", "t_end", "model")
+_SCENARIO_MODEL_KEYS = ("nodes", "dt", "convection", "elevation", "air_speed", "air_angle")
+
+
+def _check_keys(d, allowed, where):
+    bad = [k for k in d if k not in allowed and not k.startswith("_")]     # "_comment" etc. are allowed
+    if bad:
+        raise SystemExit(f"unknown key(s) in {where}: {', '.join(bad)} (allowed: {', '.join(allowed)})")
+
+
 def cmd_simulate(args):
     cable = get_cable(args.cable)
     current, ambient = cable.test_steps, args.ambient
     t_end = None
     if args.config:
-        cfg = json.load(open(args.config))
+        with open(args.config) as fh:
+            cfg = json.load(fh)
+        _check_keys(cfg, _SCENARIO_KEYS, "scenario file")
+        _check_keys(cfg.get("model", {}), _SCENARIO_MODEL_KEYS, 'scenario file, "model"')
         cable = get_cable(cfg.get("cable", args.cable))
         if "overrides" in cfg:
             cable = cable.with_(**cfg["overrides"])
@@ -57,7 +70,8 @@ def cmd_simulate(args):
             ambient = [tuple(s) for s in ambient]
         t_end = cfg.get("t_end")
         for k, v in cfg.get("model", {}).items():
-            setattr(args, k, v)
+            if not k.startswith("_"):
+                setattr(args, k, v)
     elif args.steps:
         current = _parse_steps(args.steps)
     m = _model(args, cable)

@@ -87,11 +87,16 @@ CableThermalModel(CABLE_70, air_speed=0.2, elevation=0.0)   # draught of 0.2 m/s
 m.simulate(lambda t: 9270 if t < 1 else 339, t_end=60, dt=0.005, T_init=m.steady_state(339))  # short circuit
 ```
 
+Time steps are split at the edges of a current step table, so step durations need not be multiples
+of `dt`. A function such as the `lambda` above is only sampled once per time step. The model warns
+when a pulse is shorter than `dt` or a function changes within a step; use a smaller `dt` then.
+Unknown option names raise an error.
+
 ## Formula check: summary (details in docs/FORMULAS.md)
 
 | Item | Finding |
 |---|---|
-| Eqs. 1–24, 27 (heat balance, FDM/TDMA coefficients, boundary nodes) | Correct. Areas, perimeters and coefficients check out, the scheme conserves energy (residual 5·10⁻¹⁰ W/m), and it is 2nd-order convergent. |
+| Eqs. 1–24, 27 (heat balance, FDM/TDMA coefficients, boundary nodes) | Correct. Areas, perimeters and coefficients check out, the scheme conserves energy (residual 5·10⁻¹⁰ W/m), and it is 2nd-order accurate in space and 1st-order in time. |
 | **Eq. 25** natural convection | ❌ `ρ_air^0.25` must be `ρ_air^0.5` (IEEE 738-2012: q_cn = 3.645 ρ^0.5 D^0.75 ΔT^1.25). |
 | **Eq. 26** air density | ❌ the film temperature must be in °C, not K as the text says (otherwise ρ comes out about 2× too low). |
 | **Eq. 15** | ❌ typo: S_i,A should be S_i,B. |
@@ -126,12 +131,16 @@ All results use the Terrassa lab elevation (280 m) and still air, as in the pape
 
 * **150 mm² (Fig. 11)** is reproduced from the published data. At the end of the test the model
   gives 38.7 / 37.3 / 34.5 °C against the paper's 39.5 / 37.9 / 37.0 °C. Mean error is −0.4 K
-  at the conductor.
+  at the conductor. The surface is the weak point: 2.5 K too cold at the end. Table 3's conductor
+  mass (1.74 kg/m) is physically impossible; with the real 1.34 kg/m the overall RMS error falls
+  from 0.73 to 0.43 K.
 * **70 mm² (Fig. 9)** is not reproduced from the published data. The model ends at
-  44.8 / 43.5 / 40.1 °C against the paper's 39.3 / 37.5 / 35.2 °C. None of the formula
-  corrections explains the gap, and the numerics are exact to 0.01 K. An inverse fit needs about
-  2.3× the heat capacity in Table 1 and 1.3× the heat-transfer coefficient, which points to
-  different inputs behind the published simulation (see FORMULAS.md §6).
+  44.8 / 43.5 / 40.1 °C against the paper's 39.3 / 37.5 / 35.2 °C, about 27 % too much
+  temperature rise at the conductor. None of the formula corrections explains the gap, and the
+  numerical error is only about 0.01 K at the conductor (0.02 K at the surface). The most likely
+  reasons are inputs that differ from Table 1: the paper's own Fig. 10b has about 10 % less Joule
+  heating, and a slight draught in the laboratory would cool the cable further (see below and
+  FORMULAS.md §6).
 * Over the 20–75 °C range of the tests, using temperature-dependent properties instead of
   constant ones (at 20 °C) changes the result by only −0.02 K.
 * Ampacity at 90 °C: 338 A for 70 mm² at 19 °C (IEC 60287 with the same k: 354 A) and 548 A
@@ -152,10 +161,25 @@ The paper does not state the elevation of its lab and assumes still air. Two opt
   natural and forced losses is used, so `air_speed = 0` reproduces the paper exactly.
 
 Results (`fig19`, RESULTS.md §8): a gentle draught of about 0.18 m/s brings the 70 mm² test from
-3.5 K RMS down to 0.7 K RMS against the paper (end 39.2 °C vs 39.3 °C). The same draught makes
-the 150 mm² test worse, and that test fits best at 0 m/s, so a single air speed cannot explain
-both tests. The too-fast early heating of the 70 mm² cable, which is driven by heat capacity, is
-also not affected by air movement.
+3.5 K RMS down to 0.7 K RMS against the paper (end 39.2 °C vs 39.3 °C). With the published inputs
+the same draught makes the 150 mm² test worse. Two of those inputs are doubtful, though: the
+150 mm² conductor mass is impossible, and Fig. 10b shows about 10 % less Joule heating for the
+70 mm² cable than Table 1 gives. With the real copper mass and the Fig. 10b heating, **one air
+speed of about 0.1 m/s is compatible with both tests**:
+
+| RMS difference to the paper | published inputs, still air | corrected inputs, still air | corrected inputs, 0.1 m/s |
+|---|---|---|---|
+| 70 mm² | 3.52 K | 2.19 K | 0.85 K |
+| 150 mm² | 0.73 K | 0.43 K | 0.63 K |
+
+This is plausible, not proven. The paper reports neither the air speed nor a measured resistance,
+the 150 mm² test alone still fits best in still air, and the model stays up to about 1 K too warm
+during the first two current steps of the 70 mm² test.
+
+> **Correction (December 2026).** Earlier versions of this README said that the 70 mm² cable needs
+> 2.3× the heat capacity and that one air speed cannot explain both tests. Both statements were
+> wrong: the first came from a curve fit that is not unique, the second from using the impossible
+> conductor mass of Table 3.
 
 ## Wire database (36 AWG to 1/0 AWG)
 
@@ -214,6 +238,7 @@ tests/              verification tests
 ```
 
 The paper's curves were digitized from its published figures. The tick checks agree to better
-than 0.3 % of the axis span, and readings are accurate to about ±0.15 °C. For the
-conductor–insulation and insulation–jacket points, the paper's measured and simulated curves lie
-on top of each other, so the digitized curve is the median of the two. The paper is CC BY 4.0.
+than 0.3 % of the axis span. For the conductor–insulation and insulation–jacket points, the
+paper's measured and simulated curves have the same colour, so the digitized curve is the median of
+the two. Its scatter is about 0.1 K rms, but up to 0.25 K rms (0.5 K peak) in the first 1000 s of
+Fig. 9, where the two curves are apart. The paper is CC BY 4.0.

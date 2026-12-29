@@ -2,7 +2,7 @@
 
 All numbers below are produced by `python -m cable_thermal reproduce` (file generated automatically).
 
-Paper curves were digitized from the published figures (±0.15 °C reading accuracy). For the conductor-insulation and insulation-jacket traces the paper's measured and simulated curves overlap and the digitized trace is their median; the jacket-air trace is the measured one.
+Paper curves were digitized from the published figures. For the conductor-insulation and insulation-jacket traces the paper's measured and simulated curves have the same colour and the digitized trace is the median of both; the jacket-air trace is the measured one. Point-to-point scatter of the digitized traces: about 0.1 K rms, but up to 0.25 K rms (0.5 K peak) in the first 1000 s of Fig. 9, where the two curves are apart.
 
 ## 1. Test sequences of the paper (Figs. 9 and 11)
 
@@ -20,27 +20,44 @@ Model = paper Eqs. (2)-(27) with the cable data of Tables 1-4, 9 nodes per mater
 
 | Measuring point | paper end [°C] | model end, Eq. 25 corrected [°C] | model end, Eq. 25 as printed [°C] | mean error [K] | RMS error [K] | mean rel. error [%] |
 |---|---|---|---|---|---|---|
-| Conductor-insulation | 39.54 | 38.68 | 38.74 | -0.42 | 0.45 | -1.4 |
+| Conductor-insulation | 39.54 | 38.69 | 38.74 | -0.42 | 0.45 | -1.4 |
 | Insulation-jacket | 37.85 | 37.25 | 37.31 | -0.36 | 0.39 | -1.2 |
 | Jacket-air | 37.00 | 34.50 | 34.58 | -0.95 | 1.13 | -3.2 |
 
-Discrete energy balance error of the TDMA solution (max over all steps, W/m): cable70/paper: 7.0e-10, cable70/ieee738: 6.2e-10, cable150/paper: 5.4e-10, cable150/ieee738: 4.6e-10
+Discrete energy balance error of the TDMA solution (max over all steps, W/m): cable70/paper: 7.0e-10, cable70/ieee738: 6.2e-10, cable150/paper: 4.4e-10, cable150/ieee738: 4.9e-10
 
 Heat balance at t = 8600 s (70 mm², model): I²r = 13.14 W/m, P_c = 7.40 W/m, P_r = 5.22 W/m, surface 40.12 °C. Paper Fig. 10b: I²r ≈ 10.8, P_c ≈ 6.3, P_r ≈ 4.4 W/m.
 
 ## 2. Diagnostic inverse analysis
 
-Least-squares multipliers on the total heat capacity and on the convection coefficient that make the model reproduce the digitized paper curves (diagnosis only - not used elsewhere):
+Least-squares multipliers on the total heat capacity and on the convection coefficient that bring the model closest to the digitized paper curves (diagnosis only - not used elsewhere):
 
 | Cable | heat-capacity factor | h factor | RMS after fit [K] |
 |---|---|---|---|
 | cable70 | 2.34 | 1.35 | 0.41 |
 | cable150 | 0.85 | 1 (not fitted) | 0.41 |
 
+**These multipliers are not unique and must not be read as measured properties.** Other combinations fit the 70 mm² curves equally well, and each of them is too cold in the first 1000 s:
+
+| I²r | multiplied losses | heat capacity | losses | RMS [K] | mean error of the conductor, t < 1000 s [K] |
+|---|---|---|---|---|---|
+| ×1.00 | convection only | ×2.34 | ×1.35 | 0.41 | -0.61 |
+| ×1.00 | convection + radiation | ×2.30 | ×1.20 | 0.40 | -0.58 |
+| ×0.90 | convection + radiation | ×2.06 | ×1.07 | 0.40 | -0.59 |
+
+The paper's own energy balance (Fig. 10b: stored energy = ∫(I²r − P_c − P_r) dt, divided by the Fig. 9 temperature rise) gives a smaller and not constant apparent heat capacity, relative to the model's 375 J/(m K):
+
+| end of step | 120 A | 145 A | 170 A | 185 A | 212 A |
+|---|---|---|---|---|---|
+| apparent heat capacity / model | 1.68 | 1.40 | 1.28 | 1.17 | 1.12 |
+| I²r of Fig. 10b / I²r from Table 1 | 0.90 | 0.90 | 0.90 | 0.90 | 0.84 |
+
 ## 3. Numerical verification
 
-* cable70: paper scheme vs independent 121-node Radau reference, max |ΔT| = 0.0068 K. Convergence: N=3 (Δt=40 s): 0.1183 K, N=5 (Δt=20 s): 0.0912 K, N=9 (Δt=10 s): 0.0068 K, N=18 (Δt=5 s): 0.0036 K, N=36 (Δt=2.5 s): 0.0019 K.
-* cable150: paper scheme vs independent 121-node Radau reference, max |ΔT| = 0.0086 K. Convergence: N=3 (Δt=40 s): 0.2343 K, N=5 (Δt=20 s): 0.0727 K, N=9 (Δt=10 s): 0.0086 K, N=18 (Δt=5 s): 0.0099 K, N=36 (Δt=2.5 s): 0.0100 K.
+* cable70: paper scheme vs independent 121-node Radau reference, max |ΔT| = 0.0068 K (conductor-insulation), 0.0076 K (insulation-jacket), 0.0204 K (jacket-air). Convergence at the conductor-insulation point: N=3 (Δt=40 s): 0.0631 K, N=5 (Δt=20 s): 0.0474 K, N=9 (Δt=10 s): 0.0068 K, N=18 (Δt=5 s): 0.0036 K, N=36 (Δt=2.5 s): 0.0019 K.
+* cable150: paper scheme vs independent 121-node Radau reference, max |ΔT| = 0.0098 K (conductor-insulation), 0.0093 K (insulation-jacket), 0.0222 K (jacket-air). Convergence at the conductor-insulation point: N=3 (Δt=40 s): 0.0941 K, N=5 (Δt=20 s): 0.0337 K, N=9 (Δt=10 s): 0.0098 K, N=18 (Δt=5 s): 0.0049 K, N=36 (Δt=2.5 s): 0.0024 K.
+
+With Δt = 10 s the error is governed by the time step: the implicit Euler scheme is first-order accurate in time and second-order accurate in space (checked in `tests/test_regressions.py`).
 
 ## 4. Steady-state current-temperature relationship (ampacity at 90 °C)
 
@@ -94,15 +111,27 @@ The paper does not state the elevation (Eq. 26) and assumes still air. The paper
 | Case | 70 mm² end [°C] | 70 mm² RMS [K] | 150 mm² end [°C] | 150 mm² RMS [K] |
 |---|---|---|---|---|
 | Paper | 39.31 | - | 39.54 | - |
-| H = 0 m, still air | 44.59 | 3.43 | 38.65 | 0.74 |
-| H = 280 m, still air | 44.77 | 3.52 | 38.68 | 0.73 |
+| H = 0 m, still air | 44.59 | 3.43 | 38.66 | 0.74 |
+| H = 280 m, still air | 44.77 | 3.52 | 38.69 | 0.73 |
 | H = 280 m, V = 0.05 m/s | 44.77 | 3.47 | 38.62 | 0.79 |
 | H = 280 m, V = 0.1 m/s | 43.09 | 2.05 | 38.05 | 1.06 |
-| H = 280 m, V = 0.15 m/s | 40.80 | 0.94 | 37.58 | 1.27 |
+| H = 280 m, V = 0.15 m/s | 40.80 | 0.94 | 37.59 | 1.27 |
 | H = 280 m, V = 0.2 m/s | 39.21 | 0.79 | 37.23 | 1.43 |
-| H = 280 m, V = 0.25 m/s | 38.03 | 1.23 | 36.94 | 1.56 |
+| H = 280 m, V = 0.25 m/s | 38.03 | 1.23 | 36.95 | 1.56 |
 | H = 280 m, V = 0.3 m/s | 37.09 | 1.70 | 36.70 | 1.67 |
 | H = 280 m, V = 0.4 m/s | 35.68 | 2.46 | 36.32 | 1.85 |
 | H = 280 m, V = 0.5 m/s | 34.65 | 3.04 | 36.01 | 1.99 |
 
-Best-fitting air speed: 70 mm² 0.18 m/s (RMS 0.73 K), 150 mm² 0.00 m/s (RMS 0.73 K). The elevation changes the results by only ~0.2 K; a gentle draught of ~0.2 m/s reconciles the 70 mm² test but makes the 150 mm² test worse, so a single air speed does not explain both tests.
+Best-fitting air speed: 70 mm² 0.18 m/s (RMS 0.73 K), 150 mm² 0.00 m/s (RMS 0.73 K). The elevation changes the results by only ~0.2 K.
+
+With the published inputs a draught improves the 70 mm² test and worsens the 150 mm² test. That comparison is misleading, because Table 3 gives a conductor mass that is physically impossible (1.74 kg/m; 150 mm² of copper weigh 1.34 kg/m) and Fig. 10b shows about 10 % less I²r than Table 1. RMS difference to the paper [K] (end error of the conductor [K]), heat capacity not adjusted:
+
+| Inputs | V = 0 m/s | V = 0.05 m/s | V = 0.1 m/s | V = 0.125 m/s | V = 0.15 m/s | V = 0.2 m/s |
+|---|---|---|---|---|---|---|
+| 70 mm², Table 1 | 3.52 (+5.5) | 3.47 (+5.5) | 2.05 (+3.8) | 1.39 (+2.5) | 0.94 (+1.5) | 0.79 (-0.1) |
+| 70 mm², I²r of Fig. 10b (×0.90) | 2.19 (+3.0) | 2.11 (+3.0) | 0.85 (+1.2) | 0.66 (+0.1) | 0.91 (-0.8) | 1.59 (-2.2) |
+| 150 mm², Table 3 (1.74 kg/m) | 0.73 (-0.9) | 0.79 (-0.9) | 1.06 (-1.5) | 1.17 (-1.7) | 1.27 (-2.0) | 1.43 (-2.3) |
+| 150 mm², real copper mass (1.34 kg/m) | 0.43 (+0.7) | 0.44 (+0.7) | 0.63 (+0.0) | 0.74 (-0.3) | 0.84 (-0.5) | 1.02 (-1.0) |
+| 150 mm², real copper mass, I²r ×0.90 | 0.73 (-0.9) | 0.79 (-1.0) | 1.09 (-1.6) | 1.21 (-1.9) | 1.31 (-2.1) | 1.48 (-2.5) |
+
+With these inputs **one air speed of about 0.1 m/s is compatible with both tests** (RMS 0.85 K and 0.63 K). This is plausible, not proven: the paper reports neither the air speed nor a measured resistance, and the 150 mm² test alone still fits best in still air (0.43 K). The I²r reduction is applied to the 70 mm² cable only, because only that cable has a Fig. 10b; the last row shows that the same reduction does not help the 150 mm² test (1.09 K).

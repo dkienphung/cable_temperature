@@ -15,8 +15,5 @@ o = struct('nodes', [9 9 9], 'dt', 10, 'convection', 'ieee738', 'elevation', [],
     'air_angle', 90, 'radiation', 'explicit', 'joule_area', 'effective', 'face_k', 'mean', ...
     'convection_off', false, 'radiation_off', false, 'adiabatic', false, ...
     'joule_scale', 1, 'h_scale', 1, 'rad_scale', 1, 'capacity_scale', 1);
-for i = 1:2:numel(varargin)
-    if ~isfield(o, varargin{i}), error('ct_options:field', 'unknown option %s', varargin{i}); end
-    o.(varargin{i}) = varargin{i + 1};
-end
+o = ct_set_options(o, varargin{:});
 end

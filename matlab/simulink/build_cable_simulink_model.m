@@ -26,6 +26,12 @@ n = m.n;
 steps = cable.test_steps;
 if isempty(steps), steps = [100 3600]; end
 edges = [0; cumsum(steps(:, 2))];
+off = abs(edges / opt.dt - round(edges / opt.dt)) > 1e-9;
+if any(off)     % unlike ct_simulate, a fixed-step Simulink model cannot split a step at a breakpoint
+    g = 0; for k = 1:size(steps, 1), g = gcd(g, round(steps(k, 2))); end
+    warning('build_cable_simulink_model:dt', ['the current steps do not start at multiples of dt = %g s and are shifted by ' ...
+            'up to dt/2; use ct_options(''dt'', %g) for these steps'], opt.dt, g);
+end
 % workspace variables used by the block parameters
 assignin('base', 'CT_MODEL', m);
 assignin('base', 'CT_DT', opt.dt);

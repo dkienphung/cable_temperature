@@ -30,6 +30,32 @@ for name = {'cable70', 'cable150'}
     nfail = nfail + ~ok; check(['mesh areas, perimeters, mass: ' name{1}], ok, sprintf('%d nodes', m.n));
 end
 
+%% Current steps that are not multiples of dt; exact end time
+c1 = cab; c1.alpha = 0; m = ct_model(c1);
+ws = warning('off', 'ct_simulate:shortStep');
+e = 0;
+for tp = [4 6 13]
+    r = ct_simulate(m, [2000 tp; 0 100 - tp]);
+    e = max(e, abs(sum(r.joule(2:end) .* diff(r.t)) / (2000^2 * ct_cable_resistance(c1, 20) * tp) - 1));
+end
+lastwarn(''); warning('on', 'ct_simulate:shortStep'); ct_simulate(m, [2000 4; 0 96]); [~, id] = lastwarn();
+warning(ws);
+ok = e < 1e-10 && strcmp(id, 'ct_simulate:shortStep'); nfail = nfail + ~ok;
+check('Joule energy of 4, 6, 13 s pulses at dt = 10 s; warning given', ok, sprintf('max rel. error %.1e', e));
+r = ct_simulate(m, 200, 19, 26); ok = r.t(end) == 26 && ct_energy_error(r) < 1e-8; nfail = nfail + ~ok;
+check('simulation ends exactly at t_end', ok, '');
+
+%% Misspelled options are rejected; cache key follows the settings
+ok = true;
+bad = {{'convetion', 'paper'}, {'convection', 'papr'}, {'radiation', 'implicit'}};
+for k = 1:numel(bad)
+    try, ct_model(cab, [], bad{k}{:}); ok = false; catch, end %#ok<CTCH>
+end
+nfail = nfail + ~ok; check('unknown option names and invalid values are errors', ok, '');
+k1 = ct_cache_key(struct('AMBIENT', 30, 'CONV', 'ieee738')); k2 = ct_cache_key(struct('AMBIENT', 70, 'CONV', 'ieee738'));
+ok = strcmp(k1, ct_cache_key(struct('AMBIENT', 30, 'CONV', 'ieee738'))) && ~strcmp(k1, k2); nfail = nfail + ~ok;
+check('wire-study cache key changes with the settings', ok, '');
+
 %% Discrete energy conservation
 cab = ct_cable_preset('cable70');
 for rad = {'explicit', 'linearized'}
@@ -67,7 +93,7 @@ check('adiabatic short circuit = IEC 60949', ok, sprintf('K = %.1f, model %.2f v
 
 %% Surface heat transfer formulas
 D = cab.conductor_diameter + 2 * (cab.insulation_thickness + cab.jacket_thickness); Ts = 45; Ta = 19;
-qcn = 3.645 * ct_air_density(Ts, Ta)^0.5 * D^0.75 * (Ts - Ta)^1.25;           % IEEE 738-2012 Eq. (5c)
+qcn = 3.645 * ct_air_density(Ts, Ta)^0.5 * D^0.75 * (Ts - Ta)^1.25;           % IEEE 738-2012 Eq. (5a)
 h = ct_h_natural(Ts, Ta, D, 0, 'ieee738');
 ok = abs(h * pi * D * (Ts - Ta) - qcn) < 1e-10 && abs(ct_h_natural(Ts, Ta, D, 0, 'paper') * ct_air_density(Ts, Ta)^0.25 - h) < 1e-10;
 nfail = nfail + ~ok; check('Eq. 25 corrected = IEEE 738 q_cn; printed differs by rho^0.25', ok, '');

@@ -31,7 +31,9 @@ Things the paper leaves open and how they are resolved (all configurable):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import difflib
+import warnings
+from dataclasses import dataclass, field, fields, replace
 from typing import Callable, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -99,9 +101,23 @@ def as_function(x) -> Callable[[float], float]:
     return lambda t: v
 
 
+def _value(f, a: float, b: float, t: float) -> float:
+    """Profile value for the interval (a, b): the plateau value for a step table (never the value
+    of a neighbouring step), f(t) for any other function."""
+    return float(f(0.5 * (a + b))) if isinstance(f, StepProfile) else float(f(t))
+
+
 # ---------------------------------------------------------------------------
 # Model
 # ---------------------------------------------------------------------------
+_OPTION_CHOICES = {
+    "convection_model": ("ieee738", "paper", "churchill_chu"),
+    "joule_area": ("effective", "geometric"),
+    "radiation": ("explicit", "linearized"),
+    "face_k": ("mean", "left"),
+}
+
+
 @dataclass
 class ModelOptions:
     nodes_per_material: Tuple[int, int, int] = (9, 9, 9)   # paper: nine nodes per material
@@ -120,6 +136,11 @@ class ModelOptions:
     h_scale: float = 1.0                # sensitivity/calibration multiplier on h (1.0 = paper)
     rad_scale: float = 1.0              # sensitivity/calibration multiplier on radiation (1.0 = paper)
     capacity_scale: float = 1.0         # sensitivity/calibration multiplier on rho*c_p of all layers
+
+    def __post_init__(self):
+        for name, allowed in _OPTION_CHOICES.items():
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"{name} must be one of {', '.join(map(repr, allowed))}, not {getattr(self, name)!r}")
 
 
 @dataclass
@@ -178,9 +199,15 @@ class CableThermalModel:
 
     def __init__(self, cable: CableSpec, options: Optional[ModelOptions] = None, **kw):
         self.cable = cable
-        self.opt = options or ModelOptions()
-        for k, v in kw.items():
-            setattr(self.opt, k, v)
+        valid = [f.name for f in fields(ModelOptions)]
+        for k in kw:
+            if k not in valid:
+                near = [v for v in valid if v.startswith(k)] or difflib.get_close_matches(k, valid, n=1, cutoff=0.6)
+                raise TypeError(f"unknown model option {k!r}"
+                                + (f"; did you mean {' or '.join(map(repr, near))}?" if near else "")
+                                + f" (valid options: {', '.join(valid)})")
+        # always a private copy: models never share or modify the caller's options object
+        self.opt = replace(options if options is not None else ModelOptions(), **kw)
         self._build_mesh()
 
     # ------------------------------------------------------------------ mesh
@@ -311,6 +338,11 @@ class CableThermalModel:
 
         current : A, callable I(t), or ((I, duration), ...) step table
         ambient : °C, callable T_air(t), or step table (default: cable.ambient_temperature)
+
+        Time steps are split at the breakpoints of step tables and the last step ends exactly at
+        t_end, so step changes need not be multiples of dt.  A callable is only sampled (current at
+        mid-step, ambient at the end of the step): use a step table for pulses, or a small dt.
+        Reported heat terms are averages over the recorded time step.
         """
         dt = float(dt or self.opt.dt)
         Ifun = as_function(current)
@@ -322,7 +354,16 @@ class CableThermalModel:
                 t_end = Ifun.total_duration
             else:
                 raise ValueError("t_end required")
-        nsteps = int(round(t_end / dt))
+        nsteps = int(np.ceil(t_end / dt - 1e-9))
+        tol = 1e-9 * dt
+        breaks = np.unique(np.concatenate([f.breakpoints for f in (Ifun, Tafun) if isinstance(f, StepProfile)] or [[]]))
+        if isinstance(Ifun, StepProfile):
+            short = Ifun.durations[(Ifun.durations < dt * (1 - 1e-9)) & (Ifun.edges[:-1] < t_end)]
+            if len(short):
+                warnings.warn(f"current step(s) of {short.min():g} s are shorter than the time step dt = {dt:g} s and are "
+                              "resolved with a single implicit step; use a smaller dt for accurate peak temperatures",
+                              stacklevel=2)
+        check_sampling = callable(current) and not isinstance(current, StepProfile)
         if T_init is None:
             T = np.full(self.n, float(Tafun(0.0)))
         elif np.isscalar(T_init):
@@ -332,29 +373,44 @@ class CableThermalModel:
         rec_t, rec_T, rec_I, rec_Ta, rec_q, rec_pc, rec_pr, rec_st = ([0.0], [T.copy()], [float(Ifun(0.0))],
                                                                      [float(Tafun(0.0))], [np.nan], [np.nan],
                                                                      [np.nan], [np.nan])
-        t = 0.0
         for j in range(nsteps):
-            tm = t + 0.5 * dt
-            I = float(Ifun(tm))
-            Tair = float(Tafun(t + dt))
-            a, b, c, d, C, q, h, p, prad = self._coefficients(T, I, Tair, dt)
-            Tn = tdma(a, b, c, d)
-            if self.opt.radiation == "linearized":
-                prad_used = prad + self.radiation_slope(T[-1]) * (Tn[-1] - T[-1])
-            else:
-                prad_used = prad
-            stored = float(np.sum(C * (Tn - T)) / dt)
-            t = (j + 1) * dt
+            t0, t1 = j * dt, (j + 1) * dt
+            full = t1 <= t_end + tol
+            if not full:
+                t1 = float(t_end)
+            H = dt if full else t1 - t0
+            inner = breaks[(breaks > t0 + tol) & (breaks < t1 - tol)]
+            edges = [t0, *inner, t1]
+            joule = pconv = prad_sum = stored = 0.0
+            for ta, tb in zip(edges[:-1], edges[1:]):
+                hs = H if len(edges) == 2 else tb - ta          # length of this (sub-)step
+                w = hs / H
+                I = _value(Ifun, ta, tb, ta + 0.5 * hs)
+                Tair = _value(Tafun, ta, tb, tb)
+                a, b, c, d, C, q, h, p, prad = self._coefficients(T, I, Tair, hs)
+                Tn = tdma(a, b, c, d)
+                if self.opt.radiation == "linearized":
+                    prad += self.radiation_slope(T[-1]) * (Tn[-1] - T[-1])
+                joule += w * float(q.sum())
+                pconv += w * h * p * (Tn[-1] - Tair)
+                prad_sum += w * prad
+                stored += float(np.sum(C * (Tn - T)) / H)
+                T = Tn
+            if check_sampling:
+                s = [float(Ifun(t0 + x * H)) for x in (1e-6, 0.25, 0.5, 0.75, 1 - 1e-6)]
+                if max(s) - min(s) > 0.1 * max(map(abs, s)):
+                    warnings.warn(f"the current changes within a time step (t = {t0:g}-{t1:g} s, dt = {dt:g} s) and is only "
+                                  "sampled at mid-step; use a step table ((I, duration), ...) or a smaller dt", stacklevel=2)
+                    check_sampling = False
             if (j + 1) % record_every == 0 or j == nsteps - 1:
-                rec_t.append(t)
-                rec_T.append(Tn.copy())
+                rec_t.append(t1)
+                rec_T.append(T.copy())
                 rec_I.append(I)
                 rec_Ta.append(Tair)
-                rec_q.append(float(q.sum()))
-                rec_pc.append(h * p * (Tn[-1] - Tair))
-                rec_pr.append(prad_used)
+                rec_q.append(joule)
+                rec_pc.append(pconv)
+                rec_pr.append(prad_sum)
                 rec_st.append(stored)
-            T = Tn
         return SimulationResult(np.array(rec_t), np.array(rec_T), self.x.copy(), self.node_material,
                                 dict(self.probes), np.array(rec_I), np.array(rec_Ta), np.array(rec_q),
                                 np.array(rec_pc), np.array(rec_pr), np.array(rec_st), self.cable, self.opt)
@@ -386,8 +442,8 @@ class CableThermalModel:
     def ampacity(self, T_max: Optional[float] = None, ambient: Optional[float] = None, location: str = "center") -> float:
         """Current giving T_max at the chosen node in steady state (current-temperature relationship).
 
-        The upper bracket is grown gradually: far above the rating the linear r(T) law can
-        lead to thermal runaway (no steady state), which is treated as 'too hot'."""
+        The upper bracket is grown gradually: at several times the rated current the fixed-point
+        iteration of ``steady_state`` may not converge, which is treated as 'too hot'."""
         from scipy.optimize import brentq
 
         T_max = self.cable.max_continuous_temperature if T_max is None else T_max

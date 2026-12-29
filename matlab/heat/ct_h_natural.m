@@ -1,7 +1,7 @@
 function h = ct_h_natural(Ts, Ta, D, H, model)
 %CT_H_NATURAL  Natural-convection coefficient h [W/(m2 K)] of a horizontal cylinder, diameter D [m].
 %   model = 'paper'         : Eq. (25) exactly as printed, h = 3.645/pi rho^0.25 D^-0.25 dT^0.25
-%   model = 'ieee738'       : Eq. (25) corrected (IEEE 738-2012 Eq. 5c), rho^0.5
+%   model = 'ieee738'       : Eq. (25) corrected (IEEE 738-2012 Eq. 5a), rho^0.5
 %   model = 'churchill_chu' : Churchill & Chu (1975), valid 1e-5 <= Ra <= 1e12 (thin wires)
 if nargin < 4 || isempty(H), H = 0; end
 if nargin < 5, model = 'ieee738'; end

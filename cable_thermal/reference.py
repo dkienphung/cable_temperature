@@ -87,7 +87,7 @@ class ReferenceSolver:
         Tafun = as_function(self.cable.ambient_temperature if ambient is None else ambient)
         if t_end is None:
             t_end = Ifun.total_duration
-        bps = list(Ifun.breakpoints) if isinstance(Ifun, StepProfile) else [0.0, t_end]
+        bps = [b for f in (Ifun, Tafun) if isinstance(f, StepProfile) for b in f.breakpoints]
         bps = sorted(set([b for b in bps if b < t_end] + [0.0, t_end]))
         if t_eval is None:
             t_eval = np.linspace(0, t_end, int(t_end // 10) + 1)
@@ -97,12 +97,16 @@ class ReferenceSolver:
         for a, b in zip(bps[:-1], bps[1:]):
             # the step value on (a, b) is evaluated inside the interval
             sel = t_eval[(t_eval >= a) & (t_eval <= b)]
-            sol = solve_ivp(self.rhs, (a, b), T, method="Radau", t_eval=sel, rtol=rtol, atol=atol,
-                            jac_sparsity=jac_sp, args=(lambda t, a=a, b=b: Ifun(0.5 * (a + b)) if isinstance(Ifun, StepProfile) else Ifun(t), Tafun))
+            # b is always added: the next segment must start from the state at the breakpoint, not
+            # from the last requested output time before it
+            grid = sel if len(sel) and sel[-1] == b else np.append(sel, b)
+            seg = [(lambda t, v=float(f(0.5 * (a + b))): v) if isinstance(f, StepProfile) else f for f in (Ifun, Tafun)]
+            sol = solve_ivp(self.rhs, (a, b), T, method="Radau", t_eval=grid, rtol=rtol, atol=atol,
+                            jac_sparsity=jac_sp, args=tuple(seg))
             if not sol.success:
                 raise RuntimeError(sol.message)
             T = sol.y[:, -1]
-            for tt, yy in zip(sol.t, sol.y.T):
+            for tt, yy in zip(sol.t[:len(sel)], sol.y.T[:len(sel)]):
                 if ts and abs(tt - ts[-1]) < 1e-9:
                     continue
                 ts.append(tt)

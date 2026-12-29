@@ -451,8 +451,9 @@ def write_report(rows, cmp, tr, sens, path):
     ratios = [r["rating_A"] / r["I_200C_churchill_chu"] for r in cmp["habia"]["rows"]]
     Tr = [r["T_at_rating_churchill_chu"] for r in cmp["habia"]["rows"]]
     w(f"\nAt the published currents the model gives conductor temperatures of {min(Tr):.0f}–{max(Tr):.0f} °C "
-      f"(median {np.median(Tr):.0f} °C) in 40 °C air: the Habia ratings correspond to a conductor close to the 200 °C "
-      f"insulation limit (rating / model-200 °C current = {min(ratios):.2f}–{max(ratios):.2f}, median {np.median(ratios):.2f}).\n")
+      f"(median {np.median(Tr):.0f} °C) in 40 °C air, i.e. below the 200 °C insulation limit by a margin that varies with size: "
+      f"the ratings are {min(ratios):.2f}–{max(ratios):.2f} (median {np.median(ratios):.2f}) of the model current for 200 °C. "
+      "Habia does not state the conductor temperature its ratings are based on.\n")
     w("Ambient correction factors (current at 200 °C conductor relative to 40 °C air):\n")
     pub = cmp["habia"]["derating_published"]
     T = sorted(int(k) for k in pub)

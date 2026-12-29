@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import warnings
 from dataclasses import asdict
 from importlib import resources
 
@@ -204,6 +205,78 @@ def calibrate(cable, fig_key, names=("capacity_scale", "h_scale")):
     return dict(zip(names, map(float, sol.x))), float(np.sqrt(np.mean(sol.fun**2)))
 
 
+JOULE_FIG10B = 0.90          # I2r of the paper's Fig. 10b / I2r from Table 1 (steps 1-4, see fig10b_analysis)
+CU_MASS_150 = 8960 * 150e-6  # kg/m, 150 mm2 of copper (Table 3 states an impossible 1.74 kg/m)
+
+
+def fig10b_analysis():
+    """What the paper's own Fig. 10b implies, without using any heat-transfer model:
+    I2r relative to Table 1, and the apparent heat capacity = stored energy / mean temperature rise,
+    stored energy = integral of (I2r - Pc - Pr) dt (all from Fig. 10b), temperatures from Fig. 9."""
+    terms, fig9 = REF["fig10b_cable70_heat_terms"], REF["fig9_cable70"]
+    curve = lambda d, t: np.interp(t, *np.vstack([[0.0, 0.0], np.array(d)]).T)
+    temp = lambda k, t: np.interp(t, *np.array(fig9[k]).T)
+    m = CableThermalModel(CABLE_70)
+    C = m.heat_capacity(np.full(m.n, 30.0))
+    NA, NB, _ = m.opt.nodes_per_material
+    share = np.array([C[:NA + 1].sum(), C[NA + 1:NA + NB + 1].sum(), C[NA + NB + 1:].sum()]) / C.sum()
+    edges = np.concatenate([[0], np.cumsum([s[1] for s in CABLE_70.test_steps])])
+    t = np.arange(0.0, edges[-1] + 1, 10.0)
+    joule = np.zeros_like(t)
+    rows = []
+    for (I, _), a, b in zip(CABLE_70.test_steps, edges[:-1], edges[1:]):
+        lv = terms["joule_levels_read_by_eye"][f"{I:g}A"]
+        sel = (t >= a) & (t <= b)
+        joule[sel] = np.interp(t[sel], [a, b], lv)
+        rows.append({"I_A": I, "t_end_s": float(b),
+                     "joule_ratio": lv[1] / (I**2 * float(CABLE_70.resistance_per_length(temp("conductor_insulation", b))))})
+    net = joule - curve(terms["Pc"], t) - curve(terms["Pr"], t)
+    stored = np.concatenate([[0.0], np.cumsum(5.0 * (net[1:] + net[:-1]))])
+    for r in rows:
+        b = r["t_end_s"]
+        ci, ij, ja = (temp(k, b) for k in ("conductor_insulation", "insulation_jacket", "jacket_air_measured"))
+        rise = share @ [ci, 0.5 * (ci + ij), 0.5 * (ij + ja)] - CABLE_70.ambient_temperature
+        r["apparent_C_ratio"] = float(np.interp(b, t, stored) / rise / C.sum())
+    return {"model_C_J_per_mK": float(C.sum()), "steps": rows}
+
+
+def fit_ambiguity():
+    """Several multiplier sets reproduce Fig. 9 about equally well: the fit is not unique."""
+    def fit(joule, all_losses):
+        def run(p):
+            o = dict(joule_scale=joule, capacity_scale=p[0], h_scale=p[1])
+            if all_losses:
+                o["rad_scale"] = p[1]
+            r = CableThermalModel(CABLE_70, **o).simulate(CABLE_70.test_steps)
+            errs = [np.interp(d[:, 0], r.t, r.probe(p_)) - d[:, 1]
+                    for p_, _, _ in PROBES for d in [_paper_curve("fig9_cable70", p_)]]
+            return errs
+        sol = least_squares(lambda p: np.concatenate(run(p)), [1.5, 1.2], bounds=(0.2, 5.0), diff_step=0.01, xtol=1e-5)
+        errs = run(sol.x)
+        early = _paper_curve("fig9_cable70", "conductor_insulation")[:, 0] < 1000
+        return {"joule": joule, "losses": "convection + radiation" if all_losses else "convection only",
+                "capacity": float(sol.x[0]), "loss": float(sol.x[1]), "rms_K": float(np.sqrt(np.mean(sol.fun**2))),
+                "early_mean_K": float(errs[0][early].mean())}
+    return [fit(1.0, False), fit(1.0, True), fit(JOULE_FIG10B, True)]
+
+
+def combined_scenarios(speeds=(0.0, 0.05, 0.1, 0.125, 0.15, 0.2)):
+    """Air speed combined with physically consistent inputs (heat capacity never adjusted)."""
+    c150 = CABLE_150.with_(conductor_mass_per_length=CU_MASS_150)
+    cases = [("70 mm², Table 1", CABLE_70, "fig9_cable70", {}),
+             ("70 mm², I²r of Fig. 10b (×0.90)", CABLE_70, "fig9_cable70", dict(joule_scale=JOULE_FIG10B)),
+             ("150 mm², Table 3 (1.74 kg/m)", CABLE_150, "fig11_cable150", {}),
+             ("150 mm², real copper mass (1.34 kg/m)", c150, "fig11_cable150", {}),
+             ("150 mm², real copper mass, I²r ×0.90", c150, "fig11_cable150", dict(joule_scale=JOULE_FIG10B))]
+    out = {"speeds": list(speeds), "cases": []}
+    for label, cable, key, kw in cases:
+        s = [_rms_bias(CableThermalModel(cable, air_speed=v, **kw).simulate(cable.test_steps), key) for v in speeds]
+        out["cases"].append({"label": label, "rms_K": [x["all"]["rms_K"] for x in s],
+                             "end_error_K": [x["conductor_insulation"]["end_model_C"] - x["conductor_insulation"]["end_paper_C"]
+                                             for x in s]})
+    return out
+
+
 def run_all(out="results", quick=False):
     _style()
     figdir = os.path.join(out, "figures")
@@ -249,6 +322,8 @@ def run_all(out="results", quick=False):
         p, rms = calibrate(cable, key, names)
         cal[cable.name] = {"factors": p, "rms_K": rms}
     summary["diagnostic_calibration"] = cal
+    summary["fit_ambiguity_cable70"] = fit_ambiguity()
+    summary["fig10b_analysis"] = fig10b_analysis()
     rcal = CableThermalModel(CABLE_70, **cal["cable70"]["factors"]).simulate(CABLE_70.test_steps)
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
     d = _paper_curve("fig9_cable70", "conductor_insulation")
@@ -258,7 +333,7 @@ def run_all(out="results", quick=False):
     ax.plot(r70.t, r70.T_conductor_insulation, color=ORANGE, label="Model, Eq. (25) corrected (ρ$^{0.5}$, IEEE 738)")
     f = cal["cable70"]["factors"]
     ax.plot(rcal.t, rcal.T_conductor_insulation, color=VIOLET, ls="-.",
-            label=f"Diagnostic fit: heat capacity ×{f['capacity_scale']:.2f}, h ×{f['h_scale']:.2f}")
+            label=f"One possible fit: heat capacity ×{f['capacity_scale']:.2f}, h ×{f['h_scale']:.2f} (not unique)")
     ax.set_xlabel("Time [s]")
     ax.set_ylabel("Conductor-insulation temperature [°C]")
     ax.set_title("70 mm²: effect of the Eq. (25) correction and diagnostic inverse fit", loc="left", fontsize=10)
@@ -281,7 +356,9 @@ def run_all(out="results", quick=False):
             rr = CableThermalModel(cable, nodes_per_material=(N, N, N), dt=dt).simulate(cable.test_steps)
             e = np.max(np.abs(np.interp(tr, rr.t, rr.T_conductor_insulation) - Tr[:, ref.probes["conductor_insulation"]]))
             conv.append((N, dt, float(e)))
-        ver[cable.name] = {"max_abs_diff_paper_scheme_K": float(np.abs(diff).max()), "convergence": conv}
+        ver[cable.name] = {"max_abs_diff_paper_scheme_K": {
+            p: float(np.abs(np.interp(tr, r.t, r.probe(p)) - Tr[:, ref.probes[p]]).max()) for p, _, _ in PROBES},
+            "convergence": conv}
         axs[1].loglog([c[0] for c in conv], [c[2] for c in conv], "o-", color=col, label=cable.name)
     axs[0].set_xlabel("Time [s]")
     axs[0].set_ylabel("ΔT conductor-insulation [K]")
@@ -348,7 +425,9 @@ def run_all(out="results", quick=False):
     Isc = iec60949_current(T0[0], 250.0, t_sc, 70.0, K_p, beta_p)
     prof = lambda t: Isc if t < t_sc else Iload
     rsc = m.simulate(prof, t_end=60.0, dt=0.005, T_init=T0, record_every=4)
-    r10 = m.simulate(prof, t_end=60.0, dt=10.0, T_init=T0)
+    with warnings.catch_warnings():                      # the unresolved Δt = 10 s run is shown on purpose
+        warnings.simplefilter("ignore", UserWarning)
+        r10 = m.simulate(prof, t_end=60.0, dt=10.0, T_init=T0)
     rsc_long = m.simulate(prof, t_end=3600.0, dt=0.5, T_init=T0)
     tt = np.linspace(0, t_sc, 101)
     iec_curve = iec60949_final_temperature(Isc, tt, 70.0, T0[0], K_p, beta_p)
@@ -474,7 +553,8 @@ def run_all(out="results", quick=False):
     summary["bare_conductor_eq1_end_C"] = float(Tb[-1])
 
     # ---------------------------------------------------------------- lab environment: elevation + indoor air movement
-    summary["lab_environment"] = lab_environment_study(F("fig19_lab_environment_air_speed.png"))
+    summary["combined_scenarios"] = combined_scenarios()
+    summary["lab_environment"] = lab_environment_study(F("fig19_lab_environment_air_speed.png"), summary["combined_scenarios"])
 
     # ---------------------------------------------------------------- h vs ΔT (Eq. 25 printed vs corrected) and Eq. 26 units
     fig, ax = plt.subplots(figsize=(7, 4))
@@ -502,7 +582,7 @@ def run_all(out="results", quick=False):
     return summary
 
 
-def lab_environment_study(path):
+def lab_environment_study(path, scenarios):
     """Effect of the site elevation (Eq. 26) and of indoor air movement (IEEE 738 forced
     convection, not part of the paper) on the two test sequences."""
     from scipy.optimize import minimize_scalar
@@ -546,7 +626,9 @@ def lab_environment_study(path):
         ax.plot([x["V"] for x in a], [x["rms_K"] for x in a], "o-", ms=3.5, color=col,
                 label=f"{cable.name} (min {b['rms_K']:.2f} K at {b['V']:.2f} m/s)")
         ax.plot([b["V"]], [b["rms_K"]], "o", ms=11, mfc="none", mec=col, mew=1.5)
-    ax.set_ylim(bottom=0.4)
+    for i, col, lab in ((1, ORANGE, "cable70 with the I²r of Fig. 10b"), (3, BLUE, "cable150 with the real copper mass")):
+        ax.plot(scenarios["speeds"], scenarios["cases"][i]["rms_K"], "s--", ms=4, lw=1.4, color=col, mfc="none", label=lab)
+    ax.set_ylim(bottom=0.2)
     ax.set_xlabel("Indoor air speed V [m/s] (perpendicular, IEEE 738)")
     ax.set_ylabel("RMS difference to paper curves [K]")
     ax.set_title("Agreement with the paper vs air speed", loc="left", fontsize=10)
@@ -564,9 +646,10 @@ def write_results_md(s, path):
     w = L.append
     w("# Results - cable current-temperature model (Riba & Llauradó, Materials 2022, 15, 6814)\n")
     w("All numbers below are produced by `python -m cable_thermal reproduce` (file generated automatically).\n")
-    w("Paper curves were digitized from the published figures (±0.15 °C reading accuracy). For the "
-      "conductor-insulation and insulation-jacket traces the paper's measured and simulated curves overlap and "
-      "the digitized trace is their median; the jacket-air trace is the measured one.\n")
+    w("Paper curves were digitized from the published figures. For the conductor-insulation and insulation-jacket "
+      "traces the paper's measured and simulated curves have the same colour and the digitized trace is the median of both; "
+      "the jacket-air trace is the measured one. Point-to-point scatter of the digitized traces: about 0.1 K rms, but up to "
+      "0.25 K rms (0.5 K peak) in the first 1000 s of Fig. 9, where the two curves are apart.\n")
     w("## 1. Test sequences of the paper (Figs. 9 and 11)\n")
     w("Model = paper Eqs. (2)-(27) with the cable data of Tables 1-4, 9 nodes per material, Δt = 10 s, "
       "site elevation H = 280 m (Terrassa laboratory, Eq. 26), still air as assumed by the paper.\n")
@@ -584,18 +667,37 @@ def write_results_md(s, path):
     w(f"Heat balance at t = 8600 s (70 mm², model): I²r = {hb['joule']:.2f} W/m, P_c = {hb['p_conv']:.2f} W/m, "
       f"P_r = {hb['p_rad']:.2f} W/m, surface {hb['T_surface']:.2f} °C. Paper Fig. 10b: I²r ≈ 10.8, P_c ≈ 6.3, P_r ≈ 4.4 W/m.\n")
     w("## 2. Diagnostic inverse analysis\n")
-    w("Least-squares multipliers on the total heat capacity and on the convection coefficient that make the model "
-      "reproduce the digitized paper curves (diagnosis only - not used elsewhere):\n")
+    w("Least-squares multipliers on the total heat capacity and on the convection coefficient that bring the model "
+      "closest to the digitized paper curves (diagnosis only - not used elsewhere):\n")
     w("| Cable | heat-capacity factor | h factor | RMS after fit [K] |")
     w("|---|---|---|---|")
     for k, v in s["diagnostic_calibration"].items():
         hs = f"{v['factors']['h_scale']:.2f}" if "h_scale" in v["factors"] else "1 (not fitted)"
         w(f"| {k} | {v['factors']['capacity_scale']:.2f} | {hs} | {v['rms_K']:.2f} |")
     w("")
+    w("**These multipliers are not unique and must not be read as measured properties.** Other combinations fit the 70 mm² "
+      "curves equally well, and each of them is too cold in the first 1000 s:\n")
+    w("| I²r | multiplied losses | heat capacity | losses | RMS [K] | mean error of the conductor, t < 1000 s [K] |")
+    w("|---|---|---|---|---|---|")
+    for f in s["fit_ambiguity_cable70"]:
+        w(f"| ×{f['joule']:.2f} | {f['losses']} | ×{f['capacity']:.2f} | ×{f['loss']:.2f} | {f['rms_K']:.2f} | {f['early_mean_K']:+.2f} |")
+    fb = s["fig10b_analysis"]
+    w(f"\nThe paper's own energy balance (Fig. 10b: stored energy = ∫(I²r − P_c − P_r) dt, divided by the Fig. 9 temperature "
+      f"rise) gives a smaller and not constant apparent heat capacity, relative to the model's {fb['model_C_J_per_mK']:.0f} J/(m K):\n")
+    w("| end of step | " + " | ".join(f"{r['I_A']:g} A" for r in fb["steps"]) + " |")
+    w("|---" * (len(fb["steps"]) + 1) + "|")
+    w("| apparent heat capacity / model | " + " | ".join(f"{r['apparent_C_ratio']:.2f}" for r in fb["steps"]) + " |")
+    w("| I²r of Fig. 10b / I²r from Table 1 | " + " | ".join(f"{r['joule_ratio']:.2f}" for r in fb["steps"]) + " |")
+    w("")
     w("## 3. Numerical verification\n")
     for k, v in s["verification"].items():
         conv = ", ".join(f"N={n} (Δt={dt:g} s): {e:.4f} K" for n, dt, e in v["convergence"])
-        w(f"* {k}: paper scheme vs independent 121-node Radau reference, max |ΔT| = {v['max_abs_diff_paper_scheme_K']:.4f} K. Convergence: {conv}.")
+        e = v["max_abs_diff_paper_scheme_K"]
+        w(f"* {k}: paper scheme vs independent 121-node Radau reference, max |ΔT| = {e['conductor_insulation']:.4f} K "
+          f"(conductor-insulation), {e['insulation_jacket']:.4f} K (insulation-jacket), {e['jacket_air']:.4f} K (jacket-air). "
+          f"Convergence at the conductor-insulation point: {conv}.")
+    w("\nWith Δt = 10 s the error is governed by the time step: the implicit Euler scheme is first-order accurate in time and "
+      "second-order accurate in space (checked in `tests/test_regressions.py`).")
     w("")
     w("## 4. Steady-state current-temperature relationship (ampacity at 90 °C)\n")
     w("| Cable | T_air [°C] | model [A] | IEC 60287, k from paper curves [A] | IEC 60287, IEC ρ_T [A] |")
@@ -643,7 +745,21 @@ def write_results_md(s, path):
     w("")
     w(f"Best-fitting air speed: 70 mm² {a['best_air_speed']['V']:.2f} m/s (RMS {a['best_air_speed']['rms_K']:.2f} K), "
       f"150 mm² {b['best_air_speed']['V']:.2f} m/s (RMS {b['best_air_speed']['rms_K']:.2f} K). "
-      "The elevation changes the results by only ~0.2 K; a gentle draught of ~0.2 m/s reconciles the 70 mm² test "
-      "but makes the 150 mm² test worse, so a single air speed does not explain both tests.\n")
+      "The elevation changes the results by only ~0.2 K.\n")
+    cs = s["combined_scenarios"]
+    w("With the published inputs a draught improves the 70 mm² test and worsens the 150 mm² test. That comparison is "
+      "misleading, because Table 3 gives a conductor mass that is physically impossible (1.74 kg/m; 150 mm² of copper weigh "
+      "1.34 kg/m) and Fig. 10b shows about 10 % less I²r than Table 1. RMS difference to the paper [K] "
+      "(end error of the conductor [K]), heat capacity not adjusted:\n")
+    w("| Inputs | " + " | ".join(f"V = {v:g} m/s" for v in cs["speeds"]) + " |")
+    w("|---" * (len(cs["speeds"]) + 1) + "|")
+    for c in cs["cases"]:
+        w(f"| {c['label']} | " + " | ".join(f"{r:.2f} ({e:+.1f})" for r, e in zip(c["rms_K"], c["end_error_K"])) + " |")
+    i = cs["speeds"].index(0.1)
+    w(f"\nWith these inputs **one air speed of about 0.1 m/s is compatible with both tests** "
+      f"(RMS {cs['cases'][1]['rms_K'][i]:.2f} K and {cs['cases'][3]['rms_K'][i]:.2f} K). This is plausible, not proven: the paper "
+      f"reports neither the air speed nor a measured resistance, and the 150 mm² test alone still fits best in still air "
+      f"({cs['cases'][3]['rms_K'][0]:.2f} K). The I²r reduction is applied to the 70 mm² cable only, because only that cable has a "
+      f"Fig. 10b; the last row shows that the same reduction does not help the 150 mm² test ({cs['cases'][4]['rms_K'][i]:.2f} K).\n")
     with open(path, "w") as fh:
         fh.write("\n".join(L))
