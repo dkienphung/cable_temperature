@@ -127,7 +127,7 @@ builder and `run_simulink_demo.m` as untested until they have run once in your M
 * Replacement of the impossible datasheet resistances of parts 6830 and 6831.
 * The IEC 60949 non-adiabatic factor against a published example and table.
 
-There are 27 checks in total, all PASS in Octave 8.4 (`results/run_tests_octave.log`).
+There are 27 checks in total, all PASS in Octave 8.4 and 11.2 (`results/run_tests_octave.log`).
 
 ## Results (GNU Octave 8.4)
 

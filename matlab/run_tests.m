@@ -59,15 +59,18 @@ check('wire-study cache key changes with the settings', ok, '');
 
 %% Warnings for results outside the property data or above the rating; ampacity limit; datasheet resistance
 warning('on', 'ct:propertyRange'); warning('on', 'ct:rating');
-c70 = ct_cable_preset('cable70'); m = ct_model(c70); ids = cell(1, 5);
-lastwarn('', ''); ct_simulate(m, c70.test_steps); ct_steady_state(m, 200); ct_ampacity(m, 70); [~, ids{1}] = lastwarn();
-lastwarn('', ''); ct_ampacity(m, 90); [~, ids{2}] = lastwarn();
-lastwarn('', ''); ct_steady_state(m, 1000); [~, ids{3}] = lastwarn();
-lastwarn('', ''); ct_simulate(m, [9270 1.5; 0 1], [], [], 90, 0.01); [sc, ids{4}] = lastwarn();
+c70 = ct_cable_preset('cable70'); m = ct_model(c70); ids = cell(1, 3);
 w = ct_wire_find('2840/7'); mw = ct_model(ct_wire_to_cable(w, 30), [], 'convection', 'churchill_chu');
-lastwarn('', ''); ct_ampacity(mw, 200, 30); [~, ids{5}] = lastwarn();
+quiet = {@() ct_simulate(m, c70.test_steps), @() ct_steady_state(m, 200), @() ct_ampacity(m, 70), @() ct_ampacity(mw, 200, 30)};
+ok = true;
+for k = 1:numel(quiet)      % only the model's own warnings count: Octave 11 also records messages about its library
+    lastwarn('', ''); quiet{k}(); [~, id] = lastwarn(); ok = ok && ~strncmp(id, 'ct:', 3);
+end
+lastwarn('', ''); ct_ampacity(m, 90); [~, ids{1}] = lastwarn();
+lastwarn('', ''); ct_steady_state(m, 1000); [~, ids{2}] = lastwarn();
+lastwarn('', ''); ct_simulate(m, [9270 1.5; 0 1], [], [], 90, 0.01); [sc, ids{3}] = lastwarn();
 warning('off', 'ct:propertyRange'); warning('off', 'ct:rating');
-ok = isequal(ids, {'', 'ct:propertyRange', 'ct:rating', 'ct:rating', ''}) && ~isempty(strfind(sc, 'short-circuit limit of 250')); %#ok<STREMP>
+ok = ok && isequal(ids, {'ct:propertyRange', 'ct:rating', 'ct:rating'}) && ~isempty(strfind(sc, 'short-circuit limit of 250')); %#ok<STREMP>
 nfail = nfail + ~ok; check('warnings: property range, rating, short-circuit limit; no false alarm', ok, '');
 ok = true;
 for Tm = [30 25]
